@@ -52,6 +52,8 @@ function gastro(req, res, body, sub) {
   if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN GASTRORANKING DETECTADA' });
   if (req.headers.authorization === 'Token GRT-revocado') return send(401, { detail: 'Invalid token.' });
   if (req.headers.authorization !== 'Token GRT-ficticio-123') return send(401, { detail: 'Authentication credentials were not provided.' });
+  if (sub === 'user_info/') return send(200, { username: 'alberto', trees: [{ id: 2, name: 'Árbol FICTICIO' }, { id: 5, name: 'Otro árbol FICTICIO' }] });
+  if (sub === 'tree/' && /tree=5/.test(req.url)) return send(200, [{ id: 900, name: 'Zona 2 FICTICIA', level: 1, children: [{ id: 777, name: 'TGB9999 TGB FICTICIO (MADRID)' }] }]);
   if (sub === 'tree/') return send(200, [{ id: 13539, name: 'Zona FICTICIA', level: 1, children: [{ id: 501, center_id: 501, name: '100M CC FICTICIO (MAJADAHONDA)' }] }]);
   if (sub === 'reviews_center_ranking/') return send(200, [{ center_id: 501, center_name: '100M CC FICTICIO (MAJADAHONDA)', review_count: 40, review_rating_global: 8.6, gps: 61 }]);
   if (sub === 'reviews/') return send(200, { count: 1, next: null, results: [{ id: 1, stars: 5, text: 'Reseña FICTICIA', date: '2026-11-28', site: 'Google' }] });

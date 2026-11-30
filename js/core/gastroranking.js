@@ -24,11 +24,11 @@ export const saveMap = (m) => { try { localStorage.setItem(MAP_KEY, JSON.stringi
 
 const clave = (t) => norm(t).replace(/[^a-z0-9ñ]+/g, ' ').trim();
 /** Locales (no zonas) de un árbol de Gastroranking: [{ id, name }]. Un local no trae «level»; una zona sí. */
-export function flattenTree(tree) {
+export function flattenTree(tree, treeId = null) {
   const out = [];
   const walk = (arr) => (Array.isArray(arr) ? arr : []).forEach((n) => {
     if (!n || typeof n !== 'object') return;
-    if (n.level === undefined || n.level === null) { const id = n.center_id ?? n.id; if (id != null) out.push({ id: String(id), name: String(n.name || n.center_name || id) }); }
+    if (n.level === undefined || n.level === null) { const id = n.center_id ?? n.id; if (id != null) out.push({ id: String(id), name: String(n.name || n.center_name || id), tree: treeId }); }
     walk(n.children);
   });
   walk(Array.isArray(tree) ? tree : tree?.results || tree?.children || [tree]);
@@ -76,8 +76,19 @@ export function grStatus(fresh = false) {
   if (fresh || !statusP) statusP = request('/gastroranking/status', { system: 'Gastroranking' }).catch(() => ({ connected: false }));
   return statusP;
 }
+/** Árboles que ve Alberto (cada marca puede estar en uno distinto: 100M/MLS, CLS, TGB…). */
+export async function grTrees(fresh = false) {
+  const info = await grGet('user_info', {}, { fresh }).catch(() => null);
+  const trees = (Array.isArray(info?.trees) ? info.trees : []).map((t) => ({ id: t.id, name: t.name || String(t.id) })).filter((t) => t.id != null);
+  return trees.length ? trees : [{ id: GR_TREE, name: '' }];
+}
+/** Locales de todos los árboles, cada uno con el árbol donde está. */
 export async function grCenters(fresh = false) {
-  return flattenTree(await grGet('tree', { tree: GR_TREE }, { fresh }));
+  const trees = await grTrees(fresh);
+  const lists = await Promise.all(trees.map((t) => grGet('tree', { tree: t.id }, { fresh }).then((d) => flattenTree(d, t.id)).catch(() => [])));
+  const out = [];
+  for (const c of lists.flat()) if (!out.some((x) => x.id === c.id)) out.push(c);
+  return out;
 }
 
 /** Botón «Gastroranking» para la ficha de un local: abre su resumen si está emparejado; si no, la zona de Alberto. */

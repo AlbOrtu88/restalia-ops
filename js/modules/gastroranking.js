@@ -98,12 +98,15 @@ async function render(view) {
   }
   try {
     const after = isoDate(addDays(new Date(), -90)), before = isoDate(new Date());
-    const [centers, ranking] = await Promise.all([
-      grCenters(),
-      grGet('reviews_center_ranking', { tree: GR_TREE, node: GR_NODE, review_type: 'internet', after, before }).catch(() => null),
-    ]);
+    const centers = await grCenters();
     const map = loadMap();
-    body.innerHTML = `${ranking ? rankingCard(rows(ranking), centers, map) : `<div class="notice">${icon('alert')}<div>No se pudo leer el ranking. Los enlaces siguen funcionando.</div></div>`}
+    // Ranking de cada árbol donde hay locales de Alberto, quedándonos solo con sus locales.
+    const mios = new Set(misLocales().map((l) => matchCenter(l, centers, map)?.id).filter(Boolean));
+    const arboles = [...new Set(centers.filter((c) => mios.has(c.id)).map((c) => c.tree))];
+    const partes = await Promise.all((arboles.length ? arboles : [GR_TREE]).map((t) => grGet('reviews_center_ranking', { tree: t, review_type: 'internet', after, before }).then(rows).catch(() => null)));
+    const todas = partes.filter(Boolean).flat();
+    const ranking = partes.some(Boolean) ? (mios.size ? todas.filter((r) => mios.has(centerIdOf(r))) : todas) : null;
+    body.innerHTML = `${ranking ? rankingCard(ranking, centers, map) : `<div class="notice">${icon('alert')}<div>No se pudo leer el ranking. Los enlaces siguen funcionando.</div></div>`}
       ${pairCard(centers, map)}
       <div class="card card-b"><div class="row wrap" style="gap:8px;justify-content:space-between"><span class="xs subtle">Conectado como ${esc(st.user || '—')}${st.since ? ` desde el ${fmtDate(st.since)}` : ''}</span>
         <span class="row" style="gap:8px"><button class="btn sm" data-refresh>${icon('refresh', 'sm')}Actualizar</button><button class="btn sm" data-disc>${icon('x', 'sm')}Desconectar</button></span></div></div>`;
@@ -129,8 +132,8 @@ export async function fillLocalCard(el, l) {
     if (!c) { el.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">Este local aún no está emparejado. Hazlo en <a href="#/gastroranking">Gastroranking</a>.</p>`; return; }
     const after = isoDate(addDays(new Date(), -90)), before = isoDate(new Date());
     const [rk, rv] = await Promise.all([
-      grGet('reviews_center_ranking', { tree: GR_TREE, center: c.id, review_type: 'internet', after, before }).catch(() => null),
-      grGet('reviews', { tree: GR_TREE, center: c.id, ordering: '-date', page_size: 5 }).catch(() => null),
+      grGet('reviews_center_ranking', { tree: c.tree ?? GR_TREE, center: c.id, review_type: 'internet', after, before }).catch(() => null),
+      grGet('reviews', { tree: c.tree ?? GR_TREE, center: c.id, ordering: '-date', page_size: 5 }).catch(() => null),
     ]);
     const me = rows(rk).find((r) => centerIdOf(r) === c.id) || rows(rk)[0];
     const reviews = rows(rv).slice(0, 5);
