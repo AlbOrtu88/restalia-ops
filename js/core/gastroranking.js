@@ -7,7 +7,7 @@
 import { norm, esc } from './utils.js';
 import { icon } from './ui.js';
 import { request } from '../adapters/backend.js';
-import { iflaresNombre } from './iflares.js';
+import { iflaresNombre, iflaresIdFor, IFLARES_LOCALES } from './iflares.js';
 
 export const GR_WEB = 'https://restalia.gastroranking.pro';
 /** Árbol y zona del enlace de Alberto (30-nov-2026): su cartera dentro del árbol 2. */
@@ -35,14 +35,25 @@ export function flattenTree(tree) {
   return out.filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i);
 }
 
-/** Busca el local de Gastroranking de un local de la app: emparejado a mano, o por código/nombre (también el de iFlares). */
+/** Código Restalia de un local de la app (0032, BL0037, CLS2105…): el suyo o, si no lo tiene, el de la cartera de iFlares. */
+export function codigoLocal(l) {
+  const c = String(l?.codigo ?? '').trim().toUpperCase();
+  if (c) return /^\d+$/.test(c) ? c.padStart(4, '0') : c;
+  const id = iflaresIdFor(l);
+  return IFLARES_LOCALES.find((x) => x[2] === id)?.[0] || '';
+}
+/** En Gastroranking cada local empieza por su código: «0441 VIA DOS CASTILLAS (POZUELO DE ALARCON)». */
+export const codigoCentro = (c) => (String(c?.name || '').trim().match(/^([A-Z]{0,4}\d{3,5})\b/i)?.[1] || '').toUpperCase();
+
+/** Busca el local de Gastroranking de un local de la app: emparejado a mano, por código Restalia o, si no, por nombre. */
 export function matchCenter(l, centers, map = loadMap()) {
   if (!l) return null;
   if (map[l.id]) return centers.find((c) => c.id === String(map[l.id])) || { id: String(map[l.id]), name: l.nombre };
+  const cod = codigoLocal(l);
+  const porCodigo = cod && centers.find((c) => codigoCentro(c) === cod);
+  if (porCodigo) return porCodigo;
   const names = [l.nombre, iflaresNombre(l)].filter(Boolean).map(clave);
-  const cod = l.codigo ? clave(String(l.codigo)) : '';
   return centers.find((c) => names.includes(clave(c.name)))
-    || (cod && cod.length >= 4 ? centers.find((c) => clave(c.name).split(' ').includes(cod)) : null)
     || centers.find((c) => names.some((n) => n.length > 12 && (clave(c.name).includes(n) || n.includes(clave(c.name)))))
     || null;
 }
