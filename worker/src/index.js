@@ -12,8 +12,9 @@ import { execute } from './approvals.js';
 import { geoStatus, geocodeLocales } from './geo.js';
 import { vaultGet } from './util.js';
 import * as factorial from './factorial.js';
+import * as contactos from './contactos.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -107,6 +108,11 @@ async function api(req, env, url) {
   if (p === '/factorial/tools' && m === 'GET') return factorial.tools(env, url);
   if (p === '/factorial/call' && m === 'POST') return factorial.call(env, await req.json().catch(() => ({})), session);
   if (p === '/factorial/disconnect' && m === 'POST') return factorial.disconnect(env, session);
+
+  // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.
+  if (p === '/contactos' && m === 'POST') return contactos.save(env, await req.json().catch(() => ({})), session);
+  const cm = p.match(/^\/contactos\/(ct-[\w-]{6,40})$/);
+  if (cm && m === 'DELETE') return contactos.remove(env, cm[1], session);
 
   if (p === '/approvals/execute' && m === 'POST') return json(await execute(env, await req.json(), session));
   if (p === '/ai/chat' && m === 'POST') return json(await chat(env, await req.json(), session));

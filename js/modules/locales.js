@@ -4,6 +4,7 @@ import { esc, matches, norm, fmtDate, fmtDateFull, fmtDateTime, relDay, isOverdu
 import { state as syncState, onSync, syncNow } from '../core/sync.js';
 import { backendConfigured } from '../adapters/backend.js';
 import { iflaresButton } from '../core/iflares.js';
+import { contactosDe, contactRow, contactForm } from './contactos.js';
 
 const st = { view: 'tabla', q: '', marca: '', estado: '', municipio: '', zona: '', responsable: '', tab: 'resumen' };
 const SIN_ESTADO = '__sin_estado';
@@ -323,6 +324,9 @@ function detail(view, id) {
           <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
         </div>
         <div class="card"><div class="card-h"><h3>${isNotion ? 'Notas generales' : 'Información relevante'}</h3>${isNotion ? '<span class="xs subtle">Notion</span>' : ''}</div><div class="card-b"><p style="white-space:pre-wrap">${esc(l.notasGenerales || l.info || 'Sin información.')}</p></div></div>
+        <div class="card"><div class="card-h"><h3>Contactos</h3><button class="btn sm" data-add-contact>${icon('plus', 'sm')}Añadir</button></div><div class="list">
+          ${contactosDe(id).map((c) => contactRow(c, { showLocal: false })).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin teléfonos para este local. <a href="#/contactos">Ver todos los contactos</a></p>`}
+        </div></div>
         <div class="card"><div class="card-h"><h3>Próximas citas</h3><button class="btn sm" data-schedule>${icon('calendar', 'sm')}Programar visita</button></div><div class="list">
           ${citas.map((e) => `<div class="li"><span class="li-icon blue">${icon('calendar', 'sm')}</span><div class="li-main"><div class="li-title">${esc(e.titulo)}</div><div class="li-sub">${e.allDay ? fmtDateFull(e.inicio) : fmtDateTime(e.inicio)}${e.ubicacion ? ` · ${esc(e.ubicacion)}` : ''}</div></div>${e.url ? `<a class="btn sm ghost" href="${esc(e.url)}" target="_blank" rel="noopener">${e.online ? 'Teams' : 'Abrir'}</a>` : ''}</div>`).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin citas en tu calendario para este local.</p>`}
         </div></div>
@@ -363,7 +367,9 @@ function detail(view, id) {
     <div class="page-head"><div class="titles"><div class="row wrap"><h1>${esc(l.nombre)}</h1>${demoBadge(l)}${estadoBadge(l)}</div><p>${[l.marca, l.codigo, [l.direccion, m && !norm(l.direccion).includes(nm) ? m : ''].filter(Boolean).join(', ')].filter(Boolean).map(esc).join(' · ')}</p></div></div>
     <div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="pane">${panes[st.tab] || panes.resumen}</div>`;
-  if (!view._tb) { view._tb = 1; on(view, 'click', '[data-tab]', (e, b) => { st.tab = b.dataset.tab; detail(view, view._lid); }); on(view, 'click', '[data-propose]', () => { const cur = store.find('locales', view._lid); if (cur) proposeChange(cur, () => detail(view, view._lid)); }); on(view, 'click', '[data-schedule]', () => { const cur = store.find('locales', view._lid); if (cur) scheduleVisit(cur); }); }
+  if (!view._tb) { view._tb = 1; on(view, 'click', '[data-tab]', (e, b) => { st.tab = b.dataset.tab; detail(view, view._lid); }); on(view, 'click', '[data-propose]', () => { const cur = store.find('locales', view._lid); if (cur) proposeChange(cur, () => detail(view, view._lid)); }); on(view, 'click', '[data-schedule]', () => { const cur = store.find('locales', view._lid); if (cur) scheduleVisit(cur); });
+    on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
+    on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
   view.querySelector('#note-form')?.addEventListener('submit', (e) => {
     e.preventDefault(); const text = e.target.text.value.trim(); if (!text) return;

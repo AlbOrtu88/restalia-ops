@@ -141,6 +141,25 @@ j = await (await req('/api/audit', { cookie })).json(); ok(j.items.some((a) => a
 j = await (await fetch(B + '/api/health')).json(); ok(j.factorial === true && !JSON.stringify(j).includes('FAT-'), 'health: Factorial conectado sin exponer tokens');
 r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} }); j = await (await req('/api/factorial/status', { cookie })).json(); ok(j.connected === false, 'Factorial: desconectar borra los tokens');
 
+// 6b. Contactos privados (datos ficticios): se guardan en D1 y llegan por /api/data; nunca se escriben en Notion.
+{
+  const full = await (await req('/api/data?since=1970-01-01', { cookie })).json();
+  const before = full.cursor;
+  const loc = full.records.find((x) => x.collection === 'locales' && !x.deleted).ref;
+  let r2 = await req('/api/contactos', { method: 'POST', cookie, body: { nombre: 'Persona FICTICIA', telefono: '600 11 22 33', localId: loc, pista: 'TGB PRUEBA' } });
+  let c = await r2.json();
+  ok(r2.status === 200 && c.item.telefono === '+34600112233' && c.item.localNombre === 'Local Prueba 1' && c.item.id.startsWith('ct-'), 'contactos: alta con teléfono normalizado y local');
+  const d2 = await (await req(`/api/data?since=${encodeURIComponent(before)}`, { cookie })).json();
+  ok(d2.records.some((x) => x.collection === 'contactos' && x.system === 'backend' && x.ref === c.item.id && x.data.telefono === '+34600112233'), 'contactos: llega a la app por la sincronización');
+  r2 = await req('/api/contactos', { method: 'POST', cookie, body: { id: c.item.id, nombre: 'Persona FICTICIA', telefono: '+34 600 11 22 34', localId: null } });
+  ok(r2.status === 200 && (await r2.json()).item.localId === null, 'contactos: editar (quitar local)');
+  r2 = await req('/api/contactos', { method: 'POST', cookie, body: { nombre: 'X', telefono: '12' } }); ok(r2.status === 400, 'contactos: teléfono no válido → 400');
+  r2 = await req('/api/contactos', { method: 'POST', cookie, body: { nombre: 'X', telefono: '600112233', localId: 'no-existe' } }); ok(r2.status === 400, 'contactos: local inexistente → 400');
+  const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'contacto.create') && !JSON.stringify(au).includes('600112233'), 'contactos: auditado sin el teléfono');
+  r2 = await req(`/api/contactos/${c.item.id}`, { method: 'DELETE', cookie }); ok(r2.status === 200, 'contactos: eliminar');
+  r2 = await fetch(B + '/api/contactos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); ok(r2.status === 401, 'contactos: sin sesión → 401');
+}
+
 // 7. Seguridad
 r = await fetch(B + '/api/sync/run', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{}' }); ok(r.status === 403, 'CSRF: origen ajeno → 403');
 r = await req('/api/approvals/execute', { method: 'POST', cookie, body: { id: 'a', accion: 'x', datos: {} } }); j = await r.json(); ok(r.status === 422 && j.code === 'no-op', 'aprobación sin op → 422');

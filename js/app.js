@@ -11,6 +11,7 @@ import asistente from './modules/asistente.js';
 import agenda from './modules/agenda.js';
 import tareas from './modules/tareas.js';
 import locales from './modules/locales.js';
+import contactos from './modules/contactos.js';
 import visitas from './modules/visitas.js';
 import auditorias from './modules/auditorias.js';
 import incidencias from './modules/incidencias.js';
@@ -23,12 +24,12 @@ import aprobaciones from './modules/aprobaciones.js';
 import factorial from './modules/factorial.js';
 import configuracion from './modules/configuracion.js';
 
-const MODULES = [inicio, asistente, agenda, tareas, locales, visitas, auditorias, incidencias, proyectos, documentacion, comunicaciones, informes, automatizaciones, aprobaciones, factorial, configuracion];
+const MODULES = [inicio, asistente, agenda, tareas, locales, contactos, visitas, auditorias, incidencias, proyectos, documentacion, comunicaciones, informes, automatizaciones, aprobaciones, factorial, configuracion];
 const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 const GROUPS = [
   { label: null, ids: ['inicio', 'asistente'] },
   { label: 'nav.trabajo', ids: ['agenda', 'tareas', 'factorial', 'aprobaciones'] },
-  { label: 'nav.operaciones', ids: ['locales', 'visitas', 'auditorias', 'incidencias', 'proyectos'] },
+  { label: 'nav.operaciones', ids: ['locales', 'contactos', 'visitas', 'auditorias', 'incidencias', 'proyectos'] },
   { label: 'nav.informacion', ids: ['documentacion', 'comunicaciones', 'informes'] },
   { label: 'nav.sistema', ids: ['automatizaciones', 'configuracion'] },
 ];
