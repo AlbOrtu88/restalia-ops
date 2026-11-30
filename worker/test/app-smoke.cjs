@@ -48,6 +48,8 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     }
     const grTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/Nota de tus locales/.test(grTxt) && /4,3/.test(grTxt) && /Emparejar locales/.test(grTxt), `${name}: Gastroranking conectado muestra la nota`);
+    const nCentros = await page.evaluate(async () => (await (await import('/js/core/gastroranking.js')).grCenters(true)).length);
+    ok(nCentros === 2, `${name}: Gastroranking junta los locales de todos los árboles (${nCentros})`);
     const gloc = await page.evaluate(async () => { const s = await import('/js/core/store.js'); const id = s.all('locales').find((l) => l.source?.system === 'notion').id; localStorage.setItem('restalia.gastroranking.map.v1', JSON.stringify({ [id]: '501' })); return id; });
     await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
     const card = await page.locator('[data-gr-card]').innerText().catch(() => '');
