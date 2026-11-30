@@ -123,12 +123,21 @@ async function render(view) {
 }
 
 /** Tarjeta de reputación para la ficha de un local (se rellena sola si Gastroranking está conectado). */
-export async function fillLocalCard(el, l) {
+export async function fillLocalCard(el, l, kpiEl = null) {
   if (!el || !backendConfigured()) return;
+  // Cuadro grande del resumen: nota sobre 5 y nº de reseñas; al tocarlo abre el local en Gastroranking.
+  const kpi = (v, f, href) => {
+    if (!kpiEl) return;
+    kpiEl.querySelector('[data-v]').innerHTML = v;
+    kpiEl.querySelector('[data-f]').textContent = f;
+    if (href) { kpiEl.href = href; kpiEl.target = '_blank'; kpiEl.rel = 'noopener'; }
+  };
   try {
     const st = await grStatus();
+    if (!st.connected) kpi('—', 'Conecta Gastroranking');
     if (!st.connected) { el.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">Conecta Gastroranking en <a href="#/gastroranking">Más → Gastroranking</a> para ver aquí la nota y las últimas reseñas.</p>`; return; }
     const c = matchCenter(l, await grCenters());
+    if (!c) kpi('—', 'Sin emparejar');
     if (!c) { el.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">Este local aún no está emparejado. Hazlo en <a href="#/gastroranking">Gastroranking</a>.</p>`; return; }
     const after = isoDate(addDays(new Date(), -90)), before = isoDate(new Date());
     const [rk, rv] = await Promise.all([
@@ -137,12 +146,14 @@ export async function fillLocalCard(el, l) {
     ]);
     const me = rows(rk).find((r) => centerIdOf(r) === c.id) || rows(rk)[0];
     const reviews = rows(rv).slice(0, 5);
+    const nota = me ? rating(me) : null;
+    kpi(nota != null ? `${fmtNum(nota)}<span class="xs subtle" style="font-weight:500"> /5</span>` : 'Sin nota', me && reviewCount(me) != null ? `${fmtNum(reviewCount(me), 0)} reseñas · 90 días` : 'Gastroranking', grCenterUrl(c.id));
     el.innerHTML = `<div class="card-b stack">
       ${me ? `<div class="row wrap" style="gap:12px"><b style="font-size:22px">${fmtNum(rating(me))}</b><span>${stars(rating(me))}</span><span class="xs subtle">${fmtNum(reviewCount(me), 0)} reseñas en 90 días${gps(me) != null ? ` · GPS ${fmtNum(gps(me), 0)}` : ''}</span></div>` : ''}
       ${reviews.map((r) => { const s = rating(r); const t = pick(r, ['text', 'comment', 'review_text', 'title']) || ''; const d = pick(r, ['date', 'review_date', 'created']); const site = pick(r, ['site_name', 'site']);
         return `<div class="small"><span class="subtle">${d ? fmtDate(d) : ''}${site && typeof site !== 'object' ? ` · ${esc(site)}` : ''}${s != null ? ` · ${stars(s)}` : ''}</span><br>${esc(String(t).slice(0, 280)) || '<span class="subtle">Sin texto</span>'}</div>`; }).join('') || (me ? '' : '<p class="small subtle">Sin datos recientes.</p>')}
       <a class="small" href="${grCenterUrl(c.id)}" target="_blank" rel="noopener">${icon('external', 'sm')} Ver todo en Gastroranking</a></div>`;
-  } catch (e) { el.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">${esc(e.message)}</p>`; }
+  } catch (e) { kpi('—', 'No disponible'); el.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">${esc(e.message)}</p>`; }
 }
 
 export { GR_WEB };

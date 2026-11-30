@@ -346,10 +346,11 @@ function detail(view, id) {
   const panes = {
     resumen: `<div class="detail-grid"><div class="stack">
         ${pending ? `<div class="notice info">${icon('clock')}<div><b>Cambio pendiente de aprobación.</b> <a href="#/aprobaciones">Ver en Aprobaciones</a></div></div>` : ''}
-        <div class="grid g3 keep2">
+        <div class="grid g2 keep2">
           <div class="card kpi"><div class="k-label">Incidencias abiertas</div><div class="k-value">${inc.filter((i) => !['Resuelta', 'Cerrada'].includes(i.estado)).length}</div></div>
           <div class="card kpi"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}">${lastScore ?? '—'}</div></div>
           <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
+          <a class="card kpi click" data-gr-kpi href="#/gastroranking" style="color:inherit;text-decoration:none"><div class="k-label">Reputación online</div><div class="k-value" data-v>—</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando…' : 'Gastroranking'}</div></a>
         </div>
         <div class="card"><div class="card-h"><h3>${isNotion ? 'Notas generales' : 'Información relevante'}</h3>${isNotion ? '<span class="xs subtle">Notion</span>' : ''}</div><div class="card-b"><p style="white-space:pre-wrap">${esc(l.notasGenerales || l.info || 'Sin información.')}</p></div></div>
         ${fichaCard(store.fichaDe(id))}
@@ -401,7 +402,7 @@ function detail(view, id) {
     on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
     on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
-  fillLocalCard(view.querySelector('[data-gr-card]'), l);
+  fillLocalCard(view.querySelector('[data-gr-card]'), l, view.querySelector('[data-gr-kpi]'));
   view.querySelector('#note-form')?.addEventListener('submit', (e) => {
     e.preventDefault(); const text = e.target.text.value.trim(); if (!text) return;
     store.update('locales', id, { notas: [{ text, at: new Date().toISOString() }, ...notes] }); toast('Nota añadida'); detail(view, id);
