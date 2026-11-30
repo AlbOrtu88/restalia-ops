@@ -1,21 +1,22 @@
 // Gastroranking (reseñas y reputación online). La app solo LEE y nunca responde reseñas ni cambia nada allí.
-// · Enlaces directos al panel web (restalia-new.gastroranking.pro) con la sesión que Alberto tenga iniciada.
+// · Enlaces directos al panel web clásico (restalia.gastroranking.pro) con la sesión que Alberto tenga iniciada.
+//   El panel nuevo (restalia-new) no funcionaba bien para Alberto (30-nov-2026).
 // · Con «Conectar», el backend guarda un token de solo lectura y la app pide datos a /api/gastroranking/get.
-// Rutas del panel comprobadas el 30-nov-2026 en su código público: /global/global-resume/<código>/tree/<árbol>,
+// Rutas del panel clásico comprobadas el 30-nov-2026 en su código público: /global/home/<código>,
 // donde <código> es «<id>-N» para una zona del árbol y «<id>-C» para un local.
 import { norm, esc } from './utils.js';
 import { icon } from './ui.js';
 import { request } from '../adapters/backend.js';
 import { iflaresNombre } from './iflares.js';
 
-export const GR_WEB = 'https://restalia-new.gastroranking.pro';
+export const GR_WEB = 'https://restalia.gastroranking.pro';
 /** Árbol y zona del enlace de Alberto (30-nov-2026): su cartera dentro del árbol 2. */
 export const GR_TREE = 2;
 export const GR_NODE = 13539;
 const MAP_KEY = 'restalia.gastroranking.map.v1';
 
-export const grNodeUrl = (node = GR_NODE, tree = GR_TREE) => `${GR_WEB}/global/global-resume/${encodeURIComponent(node)}-N/tree/${encodeURIComponent(tree)}`;
-export const grCenterUrl = (center, tree = GR_TREE) => `${GR_WEB}/global/global-resume/${encodeURIComponent(center)}-C/tree/${encodeURIComponent(tree)}`;
+export const grNodeUrl = (node = GR_NODE) => `${GR_WEB}/global/home/${encodeURIComponent(node)}-N`;
+export const grCenterUrl = (center) => `${GR_WEB}/global/home/${encodeURIComponent(center)}-C`;
 
 // ---------- Emparejar locales de la app con locales de Gastroranking ----------
 export const loadMap = () => { try { return JSON.parse(localStorage.getItem(MAP_KEY)) || {}; } catch { return {}; } };
