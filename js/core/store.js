@@ -12,6 +12,9 @@ export const SCHEMA = {
   incidencias:      { layer: 'A', system: 'notion', origin: 'Notion · Incidencias', label: 'Incidencias' },
   tareas:           { layer: 'A', system: 'notion', origin: 'Notion · Acciones y seguimientos', label: 'Tareas y acciones' },
   contactos:        { layer: 'A', system: 'notion', origin: 'Notion · Contactos', label: 'Contactos', readOnly: true },
+  // Ficha privada de cada local (código, horario, gerente, franquiciado, códigos de proveedor) importada del Excel de cartera.
+  // Vive solo en el backend (D1), nunca en el repositorio, y se cruza con el local por `localId` (id de la página de Notion).
+  fichas:           { layer: 'C', system: 'backend', origin: 'Backend privado · Excel de cartera', label: 'Fichas de local', readOnly: true },
   aprobaciones:     { layer: 'A', system: 'notion', origin: 'Notion · Bandeja de aprobaciones', label: 'Aprobaciones' },
   actividad:        { layer: 'A', system: 'notion', origin: 'Notion · Historial de cambios', label: 'Historial de cambios' },
   eventos:          { layer: 'A+B', system: 'notion|graph', origin: 'Notion · Agenda Restalia + Outlook Calendar', label: 'Agenda' },
@@ -32,7 +35,7 @@ const SEED_VERSION = 1;
 const DEFAULT_SETTINGS = {
   theme: 'auto', lang: 'es', userName: 'Alberto', company: 'Restalia',
   backendUrl: '', aiProvider: 'auto', aiModel: '', showDemo: true, seedVersion: 0, settingsVersion: 2,
-  syncCursor: null, lastSync: null, demoAutoHidden: false,
+  syncCursor: null, lastSync: null, demoAutoHidden: false, fichasVersion: 1,
 };
 
 const safe = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -73,6 +76,8 @@ export function init() {
   settings = { ...DEFAULT_SETTINGS, ...saved };
   // v2: el proveedor de IA por defecto pasa a «el que tenga el backend» (antes «ninguno» era solo el valor inicial).
   if ((saved.settingsVersion || 1) < 2) { if (settings.aiProvider === 'none') settings.aiProvider = 'auto'; settings.settingsVersion = 2; }
+  // Fichas de local (30-nov-2026): los dispositivos que ya tenían cursor de sincronización las habrían saltado; se descarga todo una vez.
+  if ((saved.fichasVersion || 0) < 1) { settings.syncCursor = null; settings.fichasVersion = 1; }
   data = safe.get(DATA_KEY);
   if (!data || settings.seedVersion !== SEED_VERSION) {
     data = seedDemo();
@@ -211,9 +216,30 @@ export function applyRemote(records) {
     touched[col] = (touched[col] || 0) + 1;
   }
   for (const col of Object.keys(touched)) data[col] = data[col].filter(Boolean);
+  if (touched.locales || touched.fichas) enrichLocales();
   if (Object.keys(touched).length) { persist(); listeners.forEach((fn) => fn('*')); }
   return touched;
 }
+/** Ficha privada (Excel de cartera) de un local, o null. */
+export const fichaDe = (localId) => (localId ? (data.fichas || []).find((f) => f.localId === localId) || null : null);
+
+/**
+ * Completa los locales con su ficha: solo rellena lo que Notion deja vacío (Notion manda si tiene el dato).
+ * Así el código Restalia (0032, BL0037…) llega a Gastroranking, iFlares y la búsqueda sin escribir en Notion.
+ */
+function enrichLocales() {
+  const fichas = new Map((data.fichas || []).filter((f) => f.localId).map((f) => [f.localId, f]));
+  for (const l of data.locales || []) {
+    const f = fichas.get(l.id);
+    if (!f) continue;
+    l.ficha = f.id;
+    if (!l.codigo && f.codigo) l.codigo = f.codigo;
+    if (!l.gerente && f.gerente) l.gerente = f.gerente;
+    if (!l.franquiciado && f.franquiciado) l.franquiciado = f.franquiciado;
+    if (!l.responsableAsignado && f.asesor) { l.responsableAsignado = f.asesor; l.responsable ||= f.asesor; }
+  }
+}
+
 /** Recalcula marcas derivadas sin avisar a la vista (las llama sync.js tras fusionar). */
 export function _mutate(col, fn) { (data[col] || []).forEach(fn); persist(); }
 export function _replaceCollection(col, list) { data[col] = list; emit(col); }
