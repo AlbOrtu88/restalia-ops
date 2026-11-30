@@ -148,7 +148,7 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   r2 = await req('/api/gastroranking/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'mala' } }); ok(r2.status === 401, 'Gastroranking: contraseña incorrecta → 401');
   r2 = await req('/api/gastroranking/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia' } }); ok(r2.status === 200, 'Gastroranking: conectar con usuario y contraseña');
   j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected && j2.user === 'alberto' && !JSON.stringify(j2).includes('GRT-'), 'Gastroranking: conectado sin exponer el token');
-  j2 = await (await req('/api/gastroranking/get?path=tree&tree=2', { cookie })).json(); ok(j2[0]?.children?.[0]?.id === 501, 'Gastroranking: árbol de locales');
+  j2 = await (await req('/api/gastroranking/get?path=tree&tree=2', { cookie })).json(); ok(j2[0]?.children?.[0]?.centers?.[0]?.id === 501, 'Gastroranking: árbol de locales');
   j2 = await (await req('/api/gastroranking/get?path=reviews&center=501&ordering=-date&page_size=5', { cookie })).json(); ok(j2.results?.[0]?.stars === 5, 'Gastroranking: reseñas de un local');
   r2 = await req('/api/gastroranking/get?path=create_reply_review', { cookie }); ok(r2.status === 400, 'Gastroranking: ruta de escritura → 400');
   r2 = await req('/api/gastroranking/get?path=reviews&format=xlsx', { cookie }); ok(r2.status === 400, 'Gastroranking: parámetro no permitido → 400');

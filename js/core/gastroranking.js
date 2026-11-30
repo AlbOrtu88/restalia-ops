@@ -23,12 +23,14 @@ export const loadMap = () => { try { return JSON.parse(localStorage.getItem(MAP_
 export const saveMap = (m) => { try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch { /* sin espacio */ } };
 
 const clave = (t) => norm(t).replace(/[^a-z0-9ñ]+/g, ' ').trim();
-/** Locales (no zonas) de un árbol de Gastroranking: [{ id, name }]. Un local no trae «level»; una zona sí. */
+/** Locales (no zonas) de un árbol (los locales van en «centers», las zonas en «children») de Gastroranking: [{ id, name }]. Un local no trae «level»; una zona sí. */
 export function flattenTree(tree, treeId = null) {
   const out = [];
   const walk = (arr) => (Array.isArray(arr) ? arr : []).forEach((n) => {
     if (!n || typeof n !== 'object') return;
     if (n.level === undefined || n.level === null) { const id = n.center_id ?? n.id; if (id != null) out.push({ id: String(id), name: String(n.name || n.center_name || id), tree: treeId }); }
+    // Igual que el panel: los locales cuelgan de «centers» y las subzonas de «children».
+    walk(n.centers);
     walk(n.children);
   });
   walk(Array.isArray(tree) ? tree : tree?.results || tree?.children || [tree]);
