@@ -152,6 +152,11 @@ Con un ordenador con `wrangler` también vale: `cd worker && npx wrangler deploy
 - Variable opcional para pruebas: `FACTORIAL_MCP_URL`.
 - El Worker `restalia-ops-deployer` debe incluir `factorial.js` en su lista de archivos.
 
+### Contactos privados (teléfonos de franquiciados)
+- Pantalla **Más → Contactos** y tarjeta «Contactos» en la ficha de cada local, con botones **Llamar** y **WhatsApp**.
+- **Pegar lista**: se pega el texto tal cual (p. ej. «Carlos TGB Vaguada» y debajo «+34 600 00 00 00»); la app propone el local por marca (100M, TGB, MLS, CLS) y nombre, marca en ámbar los dudosos y no repite teléfonos que ya estén.
+- Se guardan **solo en D1** (`records`, `system = 'backend'`, `collection = 'contactos'`) con `POST /api/contactos` y `DELETE /api/contactos/:id`, y llegan a los dispositivos con la sincronización normal. No se escriben en Notion ni en el repositorio (que es público). El registro de auditoría guarda el nombre, nunca el teléfono.
+
 ## 8. Pruebas
 
 Se ejecutan solas en GitHub (Actions → CI) en cada PR y en cada cambio de `main`, sin secretos ni acceso a Notion, Microsoft 365 o Cloudflare:
