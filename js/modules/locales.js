@@ -17,6 +17,32 @@ const ESTADOS_NOTION = ['Pendiente de asignación', 'Activo', 'En seguimiento', 
 const muni = (l) => l.municipio || l.ciudad || '';
 const resp = (l) => l.responsableAsignado || l.responsable || '';
 const estadoBadge = (l) => (l.estado ? badge(l.estado) : '<span class="badge">Sin estado</span>');
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const telHref = (t) => `tel:${String(t).replace(/[^\d+]/g, '')}`;
+const telTxt = (t) => String(t).replace(/^\+34(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3');
+
+/** Tarjeta «Ficha del local» con los datos privados del Excel de cartera (horario, gerente, franquiciado, códigos). */
+function fichaCard(f) {
+  if (!f) return '';
+  const hoy = (new Date().getDay() + 6) % 7;
+  const horario = Array.isArray(f.horario) && f.horario.length === 7
+    ? `<table class="tbl" style="margin-top:4px"><tbody>${f.horario.map((h, i) => `<tr${i === hoy ? ' style="font-weight:600"' : ''}><td>${DIAS[i]}${i === hoy ? ' · hoy' : ''}</td><td class="mono">${esc(String(h || '—').replace('-', ' – '))}</td></tr>`).join('')}</tbody></table>` : '';
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+  const tels = (f.telefonosGerente || []).map((t) => `<a href="${telHref(t)}">${esc(telTxt(t))}</a>`).join(' · ');
+  const c = f.codigos || {};
+  return `<div class="card"><div class="card-h"><h3>Ficha del local</h3><span class="xs subtle">Excel de cartera · privado</span></div><div class="card-b"><dl class="props">
+      ${row('Código Restalia', `<span class="mono">${esc(f.codigo || '')}</span>`)}
+      ${row('Ubicación', esc([f.ubicacion === 'CC' ? 'Centro comercial' : f.ubicacion, f.cp].filter(Boolean).join(' · ')))}
+      ${row('Gerente', [esc(f.gerente || ''), tels].filter(Boolean).join(' · '))}
+      ${row('Franquiciado', [esc(f.franquiciado || ''), f.emailFranquiciado ? `<a href="mailto:${esc(f.emailFranquiciado)}">${esc(f.emailFranquiciado)}</a>` : ''].filter(Boolean).join('<br>'))}
+      ${row('Asesor', esc(f.asesor || ''))}
+      ${row('Director OPS', esc(f.directorOps || ''))}
+      ${row('Códigos proveedor', [c.heineken && `Heineken <span class="mono">${esc(c.heineken)}</span>`, c.cocaCola && `Coca-Cola <span class="mono">${esc(c.cocaCola)}</span>`, c.logirest && `Logirest <span class="mono">${esc(c.logirest)}</span>`].filter(Boolean).join('<br>'))}
+    </dl>
+    ${horario ? `<div class="small" style="margin-top:12px"><b>Horario</b>${horario}${f.obsHorario ? `<p class="small subtle" style="margin-top:6px">${esc(f.obsHorario)}</p>` : ''}</div>` : ''}
+  </div></div>`;
+}
+
 const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
 /** Enlace de Google Maps (gratis, sin clave). En iPhone abre la app de Google Maps si está instalada. */
@@ -326,6 +352,7 @@ function detail(view, id) {
           <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
         </div>
         <div class="card"><div class="card-h"><h3>${isNotion ? 'Notas generales' : 'Información relevante'}</h3>${isNotion ? '<span class="xs subtle">Notion</span>' : ''}</div><div class="card-b"><p style="white-space:pre-wrap">${esc(l.notasGenerales || l.info || 'Sin información.')}</p></div></div>
+        ${fichaCard(store.fichaDe(id))}
         <div class="card"><div class="card-h"><h3>Contactos</h3><button class="btn sm" data-add-contact>${icon('plus', 'sm')}Añadir</button></div><div class="list">
           ${contactosDe(id).map((c) => contactRow(c, { showLocal: false })).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin teléfonos para este local. <a href="#/contactos">Ver todos los contactos</a></p>`}
         </div></div>
