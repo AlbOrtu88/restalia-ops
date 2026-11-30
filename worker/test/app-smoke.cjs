@@ -5,7 +5,7 @@
 const { chromium, devices } = require('playwright');
 const OUT = process.argv[2] || null;
 const B = 'http://localhost:8787';
-const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'configuracion'];
+const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'gastroranking', 'configuracion'];
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails++; };
 
@@ -40,6 +40,20 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
       ok(h.trim().length > 20, `${name}: #/${r} se pinta`);
       if (OUT) await page.screenshot({ path: `${OUT}/${name}-${r}.png` });
     }
+    // Gastroranking (mock): conectar con usuario y contraseña, ver la nota y la tarjeta de reputación en la ficha del local
+    await page.goto(`${B}/#/gastroranking`); await page.waitForTimeout(500);
+    if (await page.locator('[data-connect]').count()) {
+      await page.fill('[data-connect] [name=username]', 'alberto'); await page.fill('[data-connect] [name=password]', 'clave-ficticia');
+      await page.click('[data-connect] button[type=submit]'); await page.waitForTimeout(900);
+    }
+    const grTxt = await page.locator('#view').innerText().catch(() => '');
+    ok(/Nota de tus locales/.test(grTxt) && /4,3/.test(grTxt) && /Emparejar locales/.test(grTxt), `${name}: Gastroranking conectado muestra la nota`);
+    const gloc = await page.evaluate(async () => { const s = await import('/js/core/store.js'); const id = s.all('locales').find((l) => l.source?.system === 'notion').id; localStorage.setItem('restalia.gastroranking.map.v1', JSON.stringify({ [id]: '501' })); return id; });
+    await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
+    const card = await page.locator('[data-gr-card]').innerText().catch(() => '');
+    ok(/Reseña FICTICIA/.test(card) && /4,3/.test(card), `${name}: ficha del local con nota y reseñas de Gastroranking`);
+    ok(await page.locator('a[data-gr-link][href*="/global/global-resume/501-C/tree/2"]').count() === 1, `${name}: botón Gastroranking abre el local`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-gastroranking-local.png` });
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);

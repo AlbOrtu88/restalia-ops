@@ -13,8 +13,9 @@ import { geoStatus, geocodeLocales } from './geo.js';
 import { vaultGet } from './util.js';
 import * as factorial from './factorial.js';
 import * as contactos from './contactos.js';
+import * as gastroranking from './gastroranking.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -41,6 +42,7 @@ async function api(req, env, url) {
       notion: notionConfigured(env) && okFor('notion:'), graph: !!ms && okFor('graph:'), ai: !!aiProvider(env), storage: true, push: false,
       calendar: !!env.OUTLOOK_ICS_URL && okFor('ics:'),
       factorial: !!(await vaultGet(env, 'factorial').catch(() => null)),
+      gastroranking: !!(await vaultGet(env, 'gastroranking').catch(() => null)),
       configured: { notion: notionConfigured(env), entra: auth.entraConfigured(env), teams: !!env.TEAMS_TEAM_ID, outlookIcs: !!env.OUTLOOK_ICS_URL, notionWrites: env.NOTION_WRITES_ENABLED === 'true' },
     });
   }
@@ -108,6 +110,12 @@ async function api(req, env, url) {
   if (p === '/factorial/tools' && m === 'GET') return factorial.tools(env, url);
   if (p === '/factorial/call' && m === 'POST') return factorial.call(env, await req.json().catch(() => ({})), session);
   if (p === '/factorial/disconnect' && m === 'POST') return factorial.disconnect(env, session);
+
+  // Gastroranking (reseñas y reputación): solo lectura con el token de Alberto. La contraseña no se guarda.
+  if (p === '/gastroranking/status' && m === 'GET') return gastroranking.status(env);
+  if (p === '/gastroranking/connect' && m === 'POST') return gastroranking.connect(env, await req.json().catch(() => ({})), session);
+  if (p === '/gastroranking/get' && m === 'GET') return gastroranking.get(env, url);
+  if (p === '/gastroranking/disconnect' && m === 'POST') return gastroranking.disconnect(env, session);
 
   // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.
   if (p === '/contactos' && m === 'POST') return contactos.save(env, await req.json().catch(() => ({})), session);

@@ -40,6 +40,23 @@ function jwt(payload) { const b = (o) => Buffer.from(JSON.stringify(o)).toString
 
 // Factorial: metadatos OAuth, registro dinámico de clientes, token y servidor MCP (JSON-RPC, respuestas JSON y SSE).
 export const factorialCalls = [];
+// Gastroranking simulado (API Django con token; datos ficticios).
+const gastroCalls = [];
+function gastro(req, res, body, sub) {
+  const send = (st, out) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out)); };
+  gastroCalls.push(`${req.method} ${sub}${req.url.includes('?') ? '?' + req.url.split('?')[1] : ''}`);
+  if (sub === 'api-token-auth/' && req.method === 'POST') {
+    const b = JSON.parse(body || '{}');
+    return b.username === 'alberto' && b.password === 'clave-ficticia' ? send(200, { token: 'GRT-ficticio-123' }) : send(400, { non_field_errors: ['Unable to log in with provided credentials.'] });
+  }
+  if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN GASTRORANKING DETECTADA' });
+  if (req.headers.authorization === 'Token GRT-revocado') return send(401, { detail: 'Invalid token.' });
+  if (req.headers.authorization !== 'Token GRT-ficticio-123') return send(401, { detail: 'Authentication credentials were not provided.' });
+  if (sub === 'tree/') return send(200, [{ id: 13539, name: 'Zona FICTICIA', level: 1, children: [{ id: 501, center_id: 501, name: '100M CC FICTICIO (MAJADAHONDA)' }] }]);
+  if (sub === 'reviews_center_ranking/') return send(200, [{ center_id: 501, center_name: '100M CC FICTICIO (MAJADAHONDA)', review_count: 40, review_rating_global: 4.3, gps: 61 }]);
+  if (sub === 'reviews/') return send(200, { count: 1, next: null, results: [{ id: 1, stars: 5, text: 'Reseña FICTICIA', date: '2026-11-28', site: 'Google' }] });
+  return send(404, { detail: 'Not found.' });
+}
 let fClients = 0;
 const F_TOOLS = [
   { name: 'clock_in', description: 'Ficha la entrada del empleado', inputSchema: { type: 'object', properties: {} } },
@@ -129,6 +146,8 @@ http.createServer((req, res) => {
     if (req.url === '/ics/calendar.ics') { res.writeHead(200, { 'Content-Type': 'text/calendar' }); res.end(icsText()); return; }
     if (req.url === '/__ics-cancel') { icsCancel = true; res.end('ok'); return; }
     const path = req.url.split('?')[0];
+    if (req.url === '/__gastro') { res.end(JSON.stringify(gastroCalls)); return; }
+    if (path.startsWith('/gastro/backend/api/v1/')) { gastro(req, res, body, path.slice('/gastro/backend/api/v1/'.length)); return; }
     if (req.url === '/__factorial') { res.end(JSON.stringify(factorialCalls)); return; }
     if (path === '/factorial-mcp/' && req.method === 'POST') { factorialMcp(req, res, body); return; }
     if (/^\/graph\//.test(path) && req.method !== 'GET' && path !== '/graph/search/query') { res.writeHead(500); res.end('ESCRITURA EN GRAPH DETECTADA'); return; }

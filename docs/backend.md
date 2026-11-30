@@ -152,6 +152,16 @@ Con un ordenador con `wrangler` también vale: `cd worker && npx wrangler deploy
 - Variable opcional para pruebas: `FACTORIAL_MCP_URL`.
 - El Worker `restalia-ops-deployer` debe incluir `factorial.js` en su lista de archivos.
 
+### Gastroranking (nota, reseñas y ranking; solo lectura)
+
+- Gastroranking no publica API oficial. El panel de Restalia (`restalia-new.gastroranking.pro`) usa por dentro una API REST en `https://restalia.gastroranking.pro/backend/api/v1/` con un token fijo por usuario (`Authorization: Token …`).
+- En la app: **Más → Gastroranking → Conectar** con tu usuario y contraseña de Gastroranking. El Worker los usa una sola vez para pedir el token (`POST api-token-auth/`), **no guarda la contraseña** y guarda el token cifrado en D1 (vault `gastroranking`). Nunca llega al navegador.
+- `GET /api/gastroranking/get?path=…` solo reenvía GET a una lista cerrada de rutas de lectura (árbol, reseñas, rankings, GPS, quejas…) y de filtros. Responder reseñas, exportar o cualquier escritura no existe en el Worker.
+- Si Gastroranking invalida el token, el Worker lo borra y la app pide volver a conectar. «Desconectar» lo borra también.
+- Enlaces directos: zona de Alberto `…/global/global-resume/13539-N/tree/2`; cada local `…/global/global-resume/<id>-C/tree/2`. El emparejado local de la app ↔ local de Gastroranking se hace solo por nombre y, si no, a mano en la pantalla de Gastroranking (se guarda en el dispositivo).
+- Variable opcional `GASTRORANKING_API` para apuntar a otra dirección (las pruebas usan un simulador).
+- Las reseñas pueden llevar nombres de clientes: no se copian a D1, a Notion ni al repositorio.
+
 ### Contactos privados (teléfonos de franquiciados)
 - Pantalla **Más → Contactos** y tarjeta «Contactos» en la ficha de cada local, con botones **Llamar** y **WhatsApp**.
 - **Pegar lista**: se pega el texto tal cual (p. ej. «Carlos TGB Vaguada» y debajo «+34 600 00 00 00»); la app propone el local por marca (100M, TGB, MLS, CLS) y nombre, marca en ámbar los dudosos y no repite teléfonos que ya estén.
