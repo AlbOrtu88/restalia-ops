@@ -53,7 +53,7 @@ function gastro(req, res, body, sub) {
   if (req.headers.authorization === 'Token GRT-revocado') return send(401, { detail: 'Invalid token.' });
   if (req.headers.authorization !== 'Token GRT-ficticio-123') return send(401, { detail: 'Authentication credentials were not provided.' });
   if (sub === 'tree/') return send(200, [{ id: 13539, name: 'Zona FICTICIA', level: 1, children: [{ id: 501, center_id: 501, name: '100M CC FICTICIO (MAJADAHONDA)' }] }]);
-  if (sub === 'reviews_center_ranking/') return send(200, [{ center_id: 501, center_name: '100M CC FICTICIO (MAJADAHONDA)', review_count: 40, review_rating_global: 4.3, gps: 61 }]);
+  if (sub === 'reviews_center_ranking/') return send(200, [{ center_id: 501, center_name: '100M CC FICTICIO (MAJADAHONDA)', review_count: 40, review_rating_global: 8.6, gps: 61 }]);
   if (sub === 'reviews/') return send(200, { count: 1, next: null, results: [{ id: 1, stars: 5, text: 'Reseña FICTICIA', date: '2026-11-28', site: 'Google' }] });
   return send(404, { detail: 'Not found.' });
 }

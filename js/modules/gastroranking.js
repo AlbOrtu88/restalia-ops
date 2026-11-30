@@ -7,7 +7,7 @@ import * as store from '../core/store.js';
 import { request, backendConfigured } from '../adapters/backend.js';
 import {
   GR_WEB, GR_TREE, GR_NODE, grNodeUrl, grCenterUrl, grGet, grStatus, grCenters, clearCache, loadMap, saveMap, matchCenter,
-  rows, rating, reviewCount, gps, centerIdOf, centerNameOf, fmtNum, stars, pick,
+  rows, rating, reviewCount, gps, centerIdOf, centerNameOf, fmtNum, stars, pick, fieldNames,
 } from '../core/gastroranking.js';
 
 const misLocales = () => store.all('locales').filter((l) => !l.demo);
@@ -32,9 +32,10 @@ function rankingCard(list, centers, map) {
       const cid = centerIdOf(r), l = byCenter.get(cid), n = rating(r);
       return `<div class="li"><span class="li-icon ${n == null ? '' : n >= 4.3 ? 'green' : n >= 3.8 ? 'amber' : 'red'}">${i + 1}</span>
         <div class="li-main"><div class="li-title">${l ? `<a href="#/locales/${esc(l.id)}">${esc(l.nombre)}</a>` : esc(centerNameOf(r) || 'Local')}</div>
-        <div class="li-sub">${n != null ? `<b>${fmtNum(n)}</b> ${stars(n)} · ` : ''}${fmtNum(reviewCount(r), 0)} reseñas${gps(r) != null ? ` · GPS ${fmtNum(gps(r), 0)}` : ''}</div></div>
+        <div class="li-sub">${n != null ? `<b>${fmtNum(n)}</b> ${stars(n)}` : 'Sin nota'} · ${fmtNum(reviewCount(r), 0)} reseñas${gps(r) != null ? ` · GPS ${fmtNum(gps(r), 0)}` : ''}</div></div>
         ${cid ? `<a class="btn ghost sm" href="${grCenterUrl(cid)}" target="_blank" rel="noopener" title="Abrir en Gastroranking">${icon('external', 'sm')}</a>` : ''}</div>`;
-    }).join('')}</div>` : `<div class="card-b">${empty('Gastroranking no ha devuelto datos para tu zona')}</div>`}</div>`;
+    }).join('')}</div>` : `<div class="card-b">${empty('Gastroranking no ha devuelto datos para tu zona')}</div>`}
+    ${sorted.length ? `<details class="card-b"><summary class="xs subtle" style="cursor:pointer">Datos técnicos (para ajustar la app)</summary><p class="xs mono" style="word-break:break-all;margin-top:6px">${esc(fieldNames(sorted[0]).join(', '))}${sorted[0]?.current ? ` · current: ${esc(fieldNames(sorted[0].current).join(', '))}` : ''}</p></details>` : ''}</div>`;
 }
 
 function pairCard(centers, map) {

@@ -78,11 +78,27 @@ export function gastrorankingButton(l, cls = 'btn sm') {
 // ---------- Lectura tolerante de los campos (la API no está documentada) ----------
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 export const pick = (o, keys) => { for (const k of keys) if (o?.[k] != null && o[k] !== '') return o[k]; return null; };
-export const rating = (o) => num(pick(o, ['review_rating_global', 'rating', 'average_rating', 'avg_rating', 'score', 'stars']));
+// Nota sobre 5. El panel guarda las notas sobre 10 y las divide entre 2 al mostrarlas; un 0 es «sin nota», no un cero.
+const RATING_KEYS = ['review_rating_global', 'rating_global', 'avg_rating_per_center', 'site_rating', 'review_site_rating', 'rating', 'average_rating', 'avg_rating', 'score', 'stars'];
+export function rating(o) {
+  if (!o || typeof o !== 'object') return null;
+  for (const src of [o, o.current, o.data]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const k of RATING_KEYS) {
+      const n = num(src[k]);
+      if (!n || n <= 0) continue;
+      const sobre10 = ['review_rating_global', 'rating_global', 'avg_rating_per_center'].includes(k) || n > 5;
+      return sobre10 ? n / 2 : n;
+    }
+  }
+  return null;
+}
+/** Nombres de los campos de una fila (sin valores), para diagnosticar si Gastroranking cambia su formato. */
+export const fieldNames = (o) => (o && typeof o === 'object' ? Object.keys(o).filter((k) => !/name|text|author|user|email|phone/i.test(k)).slice(0, 60) : []);
 export const reviewCount = (o) => num(pick(o, ['review_count', 'reviews', 'count', 'total_reviews']));
 export const gps = (o) => num(pick(o, ['gps', 'gps_score']));
 export const centerIdOf = (o) => { const v = pick(o, ['center_id', 'center', 'id']); return v == null ? null : String(typeof v === 'object' ? v.id : v); };
 export const centerNameOf = (o) => { const v = pick(o, ['center_name', 'name', 'center']); return v == null ? '' : String(typeof v === 'object' ? v.name : v); };
 export const rows = (d) => (Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : Array.isArray(d?.data) ? d.data : []);
 export const fmtNum = (n, dec = 1) => (n == null ? '—' : n.toLocaleString('es-ES', { maximumFractionDigits: dec, minimumFractionDigits: dec && n % 1 ? 1 : 0 }));
-export const stars = (n) => (n == null ? '' : '★'.repeat(Math.round(n)) + '☆'.repeat(Math.max(0, 5 - Math.round(n))));
+export const stars = (n) => (n == null ? 'sin nota' : '★'.repeat(Math.round(n)) + '☆'.repeat(Math.max(0, 5 - Math.round(n))));
