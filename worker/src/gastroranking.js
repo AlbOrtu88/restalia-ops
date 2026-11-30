@@ -27,7 +27,7 @@ const UA = { 'User-Agent': 'restalia-ops-worker', Accept: 'application/json' };
 
 export async function status(env) {
   const t = await vaultGet(env, 'gastroranking');
-  return json({ connected: !!t?.token, since: t?.at || null, user: t?.user || null, web: env.GASTRORANKING_WEB || 'https://restalia-new.gastroranking.pro' });
+  return json({ connected: !!t?.token, since: t?.at || null, user: t?.user || null, web: env.GASTRORANKING_WEB || 'https://restalia.gastroranking.pro' });
 }
 
 /** POST /api/gastroranking/connect { username, password } → pide el token y guarda solo el token. */

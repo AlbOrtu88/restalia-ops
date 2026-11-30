@@ -52,7 +52,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
     const card = await page.locator('[data-gr-card]').innerText().catch(() => '');
     ok(/Reseña FICTICIA/.test(card) && /4,3/.test(card), `${name}: ficha del local con nota y reseñas de Gastroranking`);
-    ok(await page.locator('a[data-gr-link][href*="/global/global-resume/501-C/tree/2"]').count() === 1, `${name}: botón Gastroranking abre el local`);
+    ok(await page.locator('a[data-gr-link][href$="/global/home/501-C"]').count() === 1, `${name}: botón Gastroranking abre el local`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-gastroranking-local.png` });
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
