@@ -22,7 +22,34 @@ export function fmtPhone(p) {
   return m ? `+34 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : d;
 }
 export const telUrl = (p) => `tel:${normPhone(p) || phoneDigits(p)}`;
-export const whatsappUrl = (p) => `https://wa.me/${(normPhone(p) || '').replace('+', '')}`;
+export const whatsappUrl = (p, text = '') => `https://wa.me/${(normPhone(p) || '').replace('+', '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+
+// ---------- Mensaje a varios (WhatsApp uno a uno) ----------
+const cap = (w) => w.charAt(0).toUpperCase() + (w === w.toUpperCase() ? w.slice(1).toLowerCase() : w.slice(1));
+/** «JESÚS García FQ CLS La Vaguada» → «Jesús». */
+export function firstName(nombre) {
+  const w = String(nombre || '').trim().split(/\s+/).find((x) => /\p{L}/u.test(x)) || '';
+  return cap(w.replace(/[^\p{L}'-]/gu, ''));
+}
+/** FQ (franquiciado), GT (gerente/encargado) u Otro, por la etiqueta del nombre o por el rol. */
+export function tipoDe(c) {
+  const t = norm(c.nombre).split(' ');
+  if (t.includes('FQ')) return 'FQ';
+  if (t.includes('GT')) return 'GT';
+  const r = norm(c.rol);
+  if (/FRANQUICI|SOCI|PROPIETARI/.test(r)) return 'FQ';
+  if (/GERENT|ENCARGAD|RESPONSABLE/.test(r)) return 'GT';
+  return 'Otro';
+}
+/** Marca (100M, TGB, MLS, CLS) por el nombre del local o, si no, por la etiqueta del nombre. */
+export function marcaDe(c, localNombre = '') {
+  const l = norm(localNombre).split(' ')[0];
+  if (BRANDS.includes(l)) return l;
+  return norm(c.nombre).split(' ').find((t) => BRANDS.includes(t)) || 'Otra';
+}
+/** Rellena {nombre} y {local} del mensaje. */
+export const fillMessage = (texto, { nombre = '', local = '' } = {}) =>
+  String(texto || '').replace(/\{\s*nombre\s*\}/gi, nombre).replace(/\{\s*local\s*\}/gi, local);
 
 const brandOf = (l) => BRANDS.find((b) => norm(l.nombre).startsWith(b + ' ')) || null;
 
