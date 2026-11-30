@@ -4,6 +4,8 @@ import { esc, matches, norm, fmtDate, fmtDateFull, fmtDateTime, relDay, isOverdu
 import { state as syncState, onSync, syncNow } from '../core/sync.js';
 import { backendConfigured } from '../adapters/backend.js';
 import { iflaresButton } from '../core/iflares.js';
+import { gastrorankingButton } from '../core/gastroranking.js';
+import { fillLocalCard } from './gastroranking.js';
 import { contactosDe, contactRow, contactForm } from './contactos.js';
 
 const st = { view: 'tabla', q: '', marca: '', estado: '', municipio: '', zona: '', responsable: '', tab: 'resumen' };
@@ -330,6 +332,7 @@ function detail(view, id) {
         <div class="card"><div class="card-h"><h3>Próximas citas</h3><button class="btn sm" data-schedule>${icon('calendar', 'sm')}Programar visita</button></div><div class="list">
           ${citas.map((e) => `<div class="li"><span class="li-icon blue">${icon('calendar', 'sm')}</span><div class="li-main"><div class="li-title">${esc(e.titulo)}</div><div class="li-sub">${e.allDay ? fmtDateFull(e.inicio) : fmtDateTime(e.inicio)}${e.ubicacion ? ` · ${esc(e.ubicacion)}` : ''}</div></div>${e.url ? `<a class="btn sm ghost" href="${esc(e.url)}" target="_blank" rel="noopener">${e.online ? 'Teams' : 'Abrir'}</a>` : ''}</div>`).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin citas en tu calendario para este local.</p>`}
         </div></div>
+        <div class="card"><div class="card-h"><h3>Reputación online</h3><span class="xs subtle">Gastroranking</span></div><div data-gr-card><p class="small subtle" style="padding:0 16px 14px">${backendConfigured() ? 'Cargando…' : 'Abre la app desde su dirección conectada para ver la nota.'}</p></div></div>
         <div class="card"><div class="card-h"><h3>Notas de Alberto</h3><span class="xs subtle">Solo en este dispositivo</span></div><div class="card-b stack">
           ${notes.map((n) => `<div class="small"><span class="subtle">${fmtDate(n.at)} ·</span> ${esc(n.text)}</div>`).join('') || '<p class="small subtle">Sin notas todavía.</p>'}
           <form id="note-form" class="row"><input class="input" name="text" placeholder="Añadir nota" style="min-height:38px;font-size:15px"><button class="btn sm">Añadir</button></form>
@@ -353,7 +356,7 @@ function detail(view, id) {
         <dt>Origen</dt><dd>${l.demo ? 'Ejemplo DEMO' : isNotion ? `Notion · Locales${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">Abrir en Notion ${icon('external', 'sm')}</a>` : ''}` : 'App'}</dd>
         ${isNotion && l.source?.syncedAt ? `<dt>Sincronizado</dt><dd class="small subtle">${relDay(l.source.syncedAt)}</dd>` : ''}
       </dl>
-      <div class="btn-row" style="margin-top:16px"><a class="btn primary sm" href="#/visitas/nueva/${l.id}">${icon('pin', 'sm')}Nueva visita</a><a class="btn sm" href="#/incidencias/nueva/${l.id}">${icon('alert', 'sm')}Incidencia</a><a class="btn sm" href="#/auditorias/nueva/${l.id}">${icon('audit', 'sm')}Auditoría</a>${iflaresButton(l, 'operativa')}${iflaresButton(l, 'formativa')}${isNotion ? `<button class="btn sm" data-propose>${icon('upload', 'sm')}Proponer cambio</button>` : ''}</div></div>
+      <div class="btn-row" style="margin-top:16px"><a class="btn primary sm" href="#/visitas/nueva/${l.id}">${icon('pin', 'sm')}Nueva visita</a><a class="btn sm" href="#/incidencias/nueva/${l.id}">${icon('alert', 'sm')}Incidencia</a><a class="btn sm" href="#/auditorias/nueva/${l.id}">${icon('audit', 'sm')}Auditoría</a>${iflaresButton(l, 'operativa')}${iflaresButton(l, 'formativa')}${gastrorankingButton(l)}${isNotion ? `<button class="btn sm" data-propose>${icon('upload', 'sm')}Proponer cambio</button>` : ''}</div></div>
     </div>`,
     visitas: `<div class="card"><div class="list">${visitas.map((v) => li(`#/visitas/${v.id}`, 'pin', 'green', `${esc(v.motivo)} ${demoBadge(v)}`, `${fmtDateFull(v.fecha)} · ${esc(v.responsable)}`, badge(v.resultado))).join('') || empty('Sin visitas registradas', 'pin')}</div></div>`,
     incidencias: `<div class="card"><div class="list">${inc.map((i) => li(`#/incidencias/${i.id}`, 'alert', 'red', `<span class="mono">${esc(i.id)}</span> ${esc(i.titulo)} ${demoBadge(i)}`, `${esc(i.categoria)} · ${fmtDate(i.fecha)}`, badge(i.estado))).join('') || empty('Sin incidencias', 'alert')}</div></div>`,
@@ -371,6 +374,7 @@ function detail(view, id) {
     on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
     on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
+  fillLocalCard(view.querySelector('[data-gr-card]'), l);
   view.querySelector('#note-form')?.addEventListener('submit', (e) => {
     e.preventDefault(); const text = e.target.text.value.trim(); if (!text) return;
     store.update('locales', id, { notas: [{ text, at: new Date().toISOString() }, ...notes] }); toast('Nota añadida'); detail(view, id);

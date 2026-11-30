@@ -141,6 +141,24 @@ j = await (await req('/api/audit', { cookie })).json(); ok(j.items.some((a) => a
 j = await (await fetch(B + '/api/health')).json(); ok(j.factorial === true && !JSON.stringify(j).includes('FAT-'), 'health: Factorial conectado sin exponer tokens');
 r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} }); j = await (await req('/api/factorial/status', { cookie })).json(); ok(j.connected === false, 'Factorial: desconectar borra los tokens');
 
+// 6c. Gastroranking (solo lectura con token; la contraseña no se guarda)
+{
+  let j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected === false, 'Gastroranking: sin conectar al principio');
+  let r2 = await req('/api/gastroranking/get?path=tree', { cookie }); ok(r2.status === 409, 'Gastroranking: leer sin conexión → 409');
+  r2 = await req('/api/gastroranking/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'mala' } }); ok(r2.status === 401, 'Gastroranking: contraseña incorrecta → 401');
+  r2 = await req('/api/gastroranking/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia' } }); ok(r2.status === 200, 'Gastroranking: conectar con usuario y contraseña');
+  j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected && j2.user === 'alberto' && !JSON.stringify(j2).includes('GRT-'), 'Gastroranking: conectado sin exponer el token');
+  j2 = await (await req('/api/gastroranking/get?path=tree&tree=2', { cookie })).json(); ok(j2[0]?.children?.[0]?.id === 501, 'Gastroranking: árbol de locales');
+  j2 = await (await req('/api/gastroranking/get?path=reviews&center=501&ordering=-date&page_size=5', { cookie })).json(); ok(j2.results?.[0]?.stars === 5, 'Gastroranking: reseñas de un local');
+  r2 = await req('/api/gastroranking/get?path=create_reply_review', { cookie }); ok(r2.status === 400, 'Gastroranking: ruta de escritura → 400');
+  r2 = await req('/api/gastroranking/get?path=reviews&format=xlsx', { cookie }); ok(r2.status === 400, 'Gastroranking: parámetro no permitido → 400');
+  r2 = await req('/api/gastroranking/get?path=../api-token-auth', { cookie }); ok(r2.status === 400, 'Gastroranking: ruta manipulada → 400');
+  const calls = await (await fetch(M + '/__gastro')).json(); ok(calls.every((c) => c.startsWith('GET ') || c === 'POST api-token-auth/'), 'Gastroranking: solo GET (y el login) llegan al servidor');
+  const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'gastroranking.connect' && a.result === 'ok') && !JSON.stringify(au).includes('clave-ficticia'), 'Gastroranking: conexión auditada sin la contraseña');
+  j2 = await (await fetch(B + '/api/health')).json(); ok(j2.gastroranking === true, 'health: Gastroranking conectado');
+  await req('/api/gastroranking/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected === false, 'Gastroranking: desconectar borra el token');
+}
+
 // 6b. Contactos privados (datos ficticios): se guardan en D1 y llegan por /api/data; nunca se escriben en Notion.
 {
   const full = await (await req('/api/data?since=1970-01-01', { cookie })).json();
