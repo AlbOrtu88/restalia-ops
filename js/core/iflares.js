@@ -4,7 +4,7 @@
 // Rutas comprobadas el 27-nov-2026 con la sesión de Alberto: «Chequeos» = /processes y cada local = /processes/<id>.
 // Si iFlares cambia las rutas o los locales asignados, basta tocar este archivo.
 import { norm, esc } from './utils.js';
-import { toast, icon, openSheet } from './ui.js';
+import { toast, icon } from './ui.js';
 import { request } from '../adapters/backend.js';
 
 export const IFLARES_BASE = 'https://app.iflares.com';
@@ -13,7 +13,6 @@ const SECCIONES = {
   inicio: '/',
   chequeos: '/processes',
   reportes: '/reports/',
-  pacs: '/reports/pacs',
   avisos: '/alerts/',
 };
 
@@ -148,10 +147,7 @@ export const pacAbierto = (x) => !!x?.pacId && !/cerrado|sin pac/i.test(x.estado
 
 const fechaCorta = (s) => (s ? new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '');
 
-/** Auditorías ya pintadas, por id, para abrir su ficha al tocarlas. */
-const vistas = new Map();
-
-/** Fila de una auditoría y su PAC. Al tocarla abre su ficha dentro de la app (también si el PAC está cerrado). */
+/** Fila de una auditoría y su PAC. Al tocarla abre el local en iFlares. */
 export function pacRow(x, { titulo = null } = {}) {
   const abierto = pacAbierto(x);
   const color = abierto ? (x.vencido ? 'red' : 'amber') : x.pacId ? 'green' : 'blue';
@@ -163,40 +159,8 @@ export function pacRow(x, { titulo = null } = {}) {
     abierto && x.pacLimite && (x.vencido ? `venció el ${fechaCorta(x.pacLimite)}` : `vence el ${fechaCorta(x.pacLimite)}`),
     `auditoría del ${fechaCorta(x.fecha)}`,
   ].filter(Boolean).map(esc).join(' · ');
-  const key = String(x.id || x.pacId || `${x.codigo}-${x.fecha}`);
-  vistas.set(key, { ...x, titulo: titulo || x.restaurante || null });
-  return `<button type="button" class="li" data-if-pac="${esc(key)}" style="width:100%;text-align:left;color:inherit">
-    <span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>${icon('right', 'sm')}</button>`;
-}
-
-const fechaLarga = (s) => (s ? new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-
-/** Ficha de una auditoría y su PAC con los datos del informe de iFlares (abierto o cerrado). */
-export function openPac(key) {
-  const x = vistas.get(String(key));
-  if (!x) return;
-  const abierto = pacAbierto(x);
   const id = IFLARES_LOCALES.find((r) => r[0] === x.codigo)?.[2];
-  // Un PAC abierto se ve en los chequeos del local; uno cerrado ya no sale ahí, solo en Reportes → PACs.
-  const href = abierto && id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('pacs');
-  const prop = (k, v) => (v || v === 0 ? `<dt>${k}</dt><dd>${esc(String(v))}</dd>` : '');
-  const pct = x.puntuacion != null ? `${Math.round(x.puntuacion * 100)} %` : '';
-  const tareas = x.tareas != null ? `${x.completadas ?? 0} de ${x.tareas}${x.vencidas ? ` · ${x.vencidas} vencidas` : ''}` : '';
-  openSheet({
-    title: x.proceso || 'Auditoría',
-    body: `<div class="stack">
-      <div><b>${esc(x.titulo || x.restaurante || x.codigo || '')}</b><div class="xs subtle">${esc([`Código ${x.codigo}`, x.id && `auditoría ${x.id}`].filter(Boolean).join(' · '))}</div></div>
-      <dl class="props">${prop('Auditoría', fechaLarga(x.fecha))}${prop('Estado del PAC', x.estado || 'Sin PAC')}${prop('Tareas completadas', tareas)}${prop('Puntuación del PAC', pct)}
-        ${prop('PAC lanzado', fechaLarga(x.pacLanzado))}${prop('Fecha límite', fechaLarga(x.pacLimite) + (abierto && x.vencido ? ' (vencido)' : ''))}${prop('Aprobado', fechaLarga(x.aprobado))}${prop('Cerrado', fechaLarga(x.cerrado))}</dl>
-      ${abierto ? '' : '<p class="xs subtle" style="margin:0">En iFlares, los PAC cerrados están en Reportes → PACs: filtra por este local para ver el detalle.</p>'}
-    </div>`,
-    footer: `<a class="btn primary" href="${href}" target="_blank" rel="noopener">${icon('external', 'sm')}${abierto ? 'Abrir en iFlares' : 'Ver en Reportes → PACs'}</a>`,
-  });
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest?.('[data-if-pac]');
-    if (b) { e.preventDefault(); openPac(b.dataset.ifPac); }
-  });
+  const href = id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
+  return `<a class="li" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
+    <span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>${icon('external', 'sm')}</a>`;
 }

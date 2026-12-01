@@ -96,11 +96,6 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     const ifTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/PAC abiertos\s*1/.test(ifTxt) && /100M LOCAL FICTICIO \(AVILA\)/.test(ifTxt) && /16\/66 tareas/.test(ifTxt) && !/OTRO ASESOR/.test(ifTxt), `${name}: iFlares conectado muestra los PAC abiertos de la cartera`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares.png`, fullPage: true });
-    await page.click('[data-if-pac]'); await page.waitForTimeout(500);
-    const pacTxt = await page.locator('.sheet').innerText().catch(() => '');
-    ok(/Estado del PAC/.test(pacTxt) && /Tareas completadas\s*16 de 66/.test(pacTxt) && await page.locator('.sheet a[href*="app.iflares.com"]').count() === 1, `${name}: al tocar una auditoría se ve su PAC dentro de la app`);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').forEach((x) => x.remove()));
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);
