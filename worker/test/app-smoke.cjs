@@ -96,6 +96,12 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     const ifTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/PAC abiertos\s*1/.test(ifTxt) && /100M LOCAL FICTICIO \(AVILA\)/.test(ifTxt) && /16\/66 tareas/.test(ifTxt) && !/OTRO ASESOR/.test(ifTxt), `${name}: iFlares conectado muestra los PAC abiertos de la cartera`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares.png`, fullPage: true });
+    await page.click('[data-if-pac]'); await page.waitForTimeout(800);
+    const pacTxt = await page.locator('.sheet').innerText().catch(() => '');
+    ok(/53%/.test(pacTxt) && /SUELO FICTICIO SIN MANCHAS/.test(pacTxt) && /Pendiente de limpieza FICTICIA/.test(pacTxt) && /Polvo FICTICIO/.test(pacTxt), `${name}: al tocar un PAC se ve dentro de la app con la nota, los puntos, las tareas y los comentarios`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares-pac.png` });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').forEach((x) => x.remove()));
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);

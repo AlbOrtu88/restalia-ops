@@ -4,7 +4,7 @@ import { esc, fmtDate } from '../core/utils.js';
 import { icon, pageHead, empty, confirmSheet, toast, field } from '../core/ui.js';
 import * as store from '../core/store.js';
 import { request, backendConfigured } from '../adapters/backend.js';
-import { ifStatus, ifPacs, clearPacs, pacsDe, pacAbierto, pacRow, iflaresUrl, iflaresCodigo } from '../core/iflares.js';
+import { ifStatus, ifPacs, ifPac, clearPacs, pacsDe, pacAbierto, pacRow, iflaresUrl, iflaresCodigo } from '../core/iflares.js';
 
 const misLocales = () => store.all('locales').filter((l) => !l.demo && iflaresCodigo(l));
 
@@ -102,6 +102,8 @@ export async function fillLocalPacs(listEl, l, kpiEl = null) {
     if (ult) {
       const pac = abierto ? `PAC ${abierto.vencido ? 'vencido' : 'abierto'} · ${abierto.completadas ?? 0}/${abierto.tareas ?? '?'} tareas` : `PAC ${String(ult.estado).toLowerCase()}`;
       kpi(fmtDate(ult.fecha), `iFlares · ${pac}`);
+      // La nota de la auditoría solo viene en la ficha del PAC: si la hay, el cuadro muestra la nota y la fecha va abajo.
+      if (ult.pacId && kpiEl) ifPac(ult.pacId).then((p) => { if (p?.auditoria?.nota != null) kpi(`${Math.round(p.auditoria.nota * 100)}%`, `${fmtDate(ult.fecha)} · ${pac}`); }).catch(() => {});
     } else kpi('—', `iFlares · sin auditoría en ${year}`);
     if (listEl) listEl.innerHTML = xs.length ? `<div class="list">${xs.map((x) => pacRow(x)).join('')}</div>` : `<p class="small subtle" style="padding:0 16px 14px">Sin auditorías en iFlares en ${year}.</p>`;
   } catch (e) {
