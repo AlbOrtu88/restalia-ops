@@ -67,12 +67,23 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
       await page.click('[data-connect] button[type=submit]'); await page.waitForTimeout(900);
     }
     const saTxt = await page.locator('#view').innerText().catch(() => '');
-    ok(/Tickets abiertos/.test(saTxt) && /Local Prueba 1/.test(saTxt) && /Otros tickets/.test(saTxt) && /#900001/.test(saTxt), `${name}: SysAid conectado agrupa los tickets por local`);
+    ok(/Tickets abiertos/.test(saTxt) && /Local Prueba 1/.test(saTxt) && /Otros tickets/.test(saTxt) && /#900001/.test(saTxt), `${name}: SysAid conectado agrupa los tickets por local (también con otra marca delante)`);
+    ok(await page.waitForSelector('[data-sa-notion]', { timeout: 5000 }).then(() => true, () => false), `${name}: SysAid muestra la copia en Notion`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid.png` });
+    await page.goto(`${B}/#/inicio`); await page.waitForTimeout(900);
+    const pillTxt = await page.locator('[data-sa-pill]').innerText().catch(() => '');
+    const homeKpi = await page.locator('[data-sa-kpi]').innerText().catch(() => '');
+    ok(/3 incidencias abiertas/.test(pillTxt) && (await page.getAttribute('[data-sa-pill]', 'href')) === '#/sysaid' && /Incidencias abiertas\s*3\s*2 de prioridad alta/.test(homeKpi), `${name}: Inicio cuenta las incidencias abiertas de SysAid`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-inicio-sysaid.png` });
     await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
     const saKpi = await page.locator('[data-sa-kpi]').innerText().catch(() => '');
     ok(/Incidencias abiertas\s*1\s*SysAid/.test(saKpi), `${name}: cuadro «Incidencias abiertas» con los tickets de SysAid del local`);
-    ok(await page.locator('[data-sa-list] a[href$="/servicePortal/SRview/900002"]').count() === 1, `${name}: el ticket del local abre su página en SysAid`);
+    await page.click('[data-sa-list] [data-sa-ticket="900002"]'); await page.waitForTimeout(700);
+    const ficha = await page.locator('.sheet').innerText().catch(() => '');
+    ok(/Queja FICTICIA/.test(ficha) && /UDO > RRSS > OPERATIVA/.test(ficha) && /Respuesta FICTICIA/.test(ficha) && await page.locator('.sheet a[href$="/servicePortal/SRview/900002"]').count() === 1, `${name}: al tocar un ticket se ve qué ha pasado, sus notas y el botón para responder en SysAid`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid-ticket.png` });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').forEach((x) => x.remove()));
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid-local.png`, fullPage: true });
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);

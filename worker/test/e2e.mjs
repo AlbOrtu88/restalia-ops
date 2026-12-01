@@ -169,6 +169,9 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   j2 = await (await req('/api/sysaid/tickets', { cookie })).json();
   ok(j2.items?.length === 3 && j2.items[0].id === '900001' && j2.items[0].titulo === 'TGB CC PRUEBA FICTICIA (MADRID)' && j2.items[0].estado === 'Abierto' && j2.items[0].prioridad === 'Alta' && j2.items[0].creado?.startsWith('2026-11-27'), 'SysAid: tickets abiertos en campos planos');
   ok(j2.counts?.actions === 2 && j2.counts?.closed === 0, 'SysAid: contadores del portal');
+  j2 = await (await req('/api/sysaid/ticket?id=900002', { cookie })).json();
+  ok(j2.descripcion === 'Queja FICTICIA de un cliente' && j2.categoria === 'UDO > RRSS > OPERATIVA' && j2.notas?.[0]?.includes('Respuesta FICTICIA') && j2.asignado === 'Persona FICTICIA', 'SysAid: detalle de un ticket con descripción, categoría y notas');
+  r2 = await req('/api/sysaid/ticket?id=../login', { cookie }); ok(r2.status === 400, 'SysAid: número de ticket manipulado → 400');
   await fetch(M + '/__sysaid-expire');
   r2 = await req('/api/sysaid/tickets', { cookie }); ok(r2.status === 409, 'SysAid: sesión caducada sin contraseña guardada → 409 y desconecta');
   j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: la sesión caducada se borra');
@@ -178,6 +181,21 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected && j2.reconnect === true && !JSON.stringify(j2).includes('Cl@ve'), 'SysAid: estado sin la contraseña');
   const calls = await (await fetch(M + '/__sysaid')).json(); ok(calls.every((c) => c.startsWith('GET ') || c === 'POST login'), 'SysAid: solo GET (y el login) llegan al servidor');
   const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'sysaid.reconnect') && !JSON.stringify(au).includes('Cl@ve') && !JSON.stringify(au).includes('clave-ficticia'), 'SysAid: auditado sin la contraseña');
+  // SysAid → Notion «Incidencias» (aprobado por Alberto el 1-dic-2026): crea, actualiza y cierra; en SysAid no escribe.
+  const antes = (await (await fetch(M + '/__created')).json()).length;
+  j2 = await (await req('/api/sysaid/notion', { method: 'POST', cookie, body: {} })).json();
+  ok(j2.creadas === 3 && j2.errores === 0, 'SysAid→Notion: crea una incidencia por ticket abierto');
+  const nuevas = (await (await fetch(M + '/__created')).json()).slice(antes);
+  const inc2 = nuevas.find((x) => JSON.stringify(x).includes('SysAid #900002'));
+  ok(nuevas.every((x) => x.parent?.data_source_id === 'ds-incidencias') && inc2, 'SysAid→Notion: en la base Incidencias con «SysAid #id»');
+  ok(inc2?.properties?.Local?.relation?.[0]?.id === 'bbbbbbbb-0000-0000-0000-000000000001', 'SysAid→Notion: «TCO LOCAL PRUEBA 1» se enlaza a su local de Notion');
+  ok(inc2?.properties?.Estado?.status?.name === 'Nueva' && JSON.stringify(inc2).includes('Queja FICTICIA de un cliente') && JSON.stringify(inc2).includes('/servicePortal/SRview/900002') && JSON.stringify(inc2).includes('Respuesta FICTICIA'), 'SysAid→Notion: estado abierto, queja, enlace y notas');
+  j2 = await (await req('/api/sysaid/notion', { method: 'POST', cookie, body: {} })).json(); ok(j2.creadas === 0 && j2.cerradas === 0, 'SysAid→Notion: no duplica');
+  await fetch(M + '/__sysaid-close/900003');
+  j2 = await (await req('/api/sysaid/notion', { method: 'POST', cookie, body: {} })).json(); ok(j2.cerradas === 1 && j2.creadas === 0, 'SysAid→Notion: ticket cerrado en SysAid → incidencia cerrada');
+  const mlog2 = await (await fetch(M + '/__log')).json(); ok(mlog2.some((l) => /^PATCH \/notion\/pages\/cccccccc/.test(l)), 'SysAid→Notion: el cierre actualiza la página creada');
+  j2 = await (await req('/api/sysaid/notion', { cookie })).json(); ok(j2.activo === true && j2.enNotion === 2 && j2.cerradas === 1 && !JSON.stringify(j2).includes('FICTICIA'), 'SysAid→Notion: resumen sin datos de clientes');
+  const calls2 = await (await fetch(M + '/__sysaid')).json(); ok(calls2.every((c) => c.startsWith('GET ') || c === 'POST login'), 'SysAid→Notion: a SysAid solo llegan lecturas');
   j2 = await (await fetch(B + '/api/health')).json(); ok(j2.sysaid === true, 'health: SysAid conectado');
   await req('/api/sysaid/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: desconectar borra sesión y contraseña');
 }
