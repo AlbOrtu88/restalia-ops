@@ -18,7 +18,7 @@ import * as sysaid from './sysaid.js';
 import * as sysaidNotion from './sysaid-notion.js';
 import * as iflares from './iflares.js';
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -136,6 +136,7 @@ async function api(req, env, url) {
   if (p === '/iflares/status' && m === 'GET') return iflares.status(env);
   if (p === '/iflares/connect' && m === 'POST') return iflares.connect(env, await req.json().catch(() => ({})), session);
   if (p === '/iflares/pacs' && m === 'GET') return iflares.pacs(env, url);
+  if (p === '/iflares/pac' && m === 'GET') return iflares.pac(env, url);
   if (p === '/iflares/disconnect' && m === 'POST') return iflares.disconnect(env, session);
 
   // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.

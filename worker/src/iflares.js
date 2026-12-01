@@ -5,6 +5,9 @@
 //     - Lecturas: GET con «Authorization: Bearer <token>» → { result: 'success'|'error', data, messages }.
 //     - Informe de PAC: GET /report/pacs?codigoProceso=<uuid,uuid>&idLocal=<id>&desde=AAAA-MM-DD&hasta=AAAA-MM-DD
 //       → { columnas: [{ etiqueta }], filas: [[{ valor }]] }. Una fila por auditoría, con su PAC si lo tiene.
+//     - Ficha de un PAC: GET /pac/<id> → puntos de la auditoría (pestaña > sección > punto) con sus tareas y comentarios,
+//       nota de la auditoría (puntuacionInstancia, 0-1) e historial. OJO: la web usa otros métodos sobre /pac/<id>
+//       (cerrar, enviar, devolver, borrar…). Aquí solo GET.
 // · Alberto conecta desde la app con su usuario de iFlares (decidido el 1-dic-2026): el backend entra y guarda el token
 //   cifrado en D1 (vault «iflares»). Solo si marca «reconectar sola», guarda también la contraseña cifrada para volver
 //   a entrar cuando iFlares caduque la sesión (la web la da por caducada a los 30 minutos).
@@ -24,6 +27,8 @@ const PROCESOS_2026 = [
   'af4b9aa3-9653-4411-be28-e85b7c7e0e82', // AUDITORÍA 100M 2026
 ];
 /** Cartera de Alberto (25 locales, códigos Restalia). La misma lista que js/core/iflares.js. */
+/** Ids de esos 25 locales en iFlares (mismo orden). Solo se leen PAC de estos locales. */
+export const CARTERA_IDS = [2411, 2425, 2366, 2365, 2419, 2413, 2360, 2393, 2367, 2407, 2451, 2418, 4592, 5410, 5962, 6235, 2764, 4149, 2672, 3155, 2792, 2799, 2896, 2902, 2890];
 export const CARTERA = ['0032', '0039', '0052', '0105', '0116', '0240', '0322', '0330', '0347', '0417', '0441', '0544', '0581', '0587', '0614', '0623', '3049', '3089', 'BL0037', 'BL0082', 'CLS2105', 'CLS2146', 'TGB0001', 'TGB0033', 'TGB0208'];
 
 const procesos = (env) => (env.IFLARES_PROCESOS ? String(env.IFLARES_PROCESOS).split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s)) : PROCESOS_2026);
@@ -71,7 +76,7 @@ async function iget(env, path, params, budget) {
   if (!v?.token) throw new HttpError(409, 'iFlares no está conectado', 'iflares-auth');
   // Comas sin codificar, como las manda la web (codigoProceso=uuid,uuid).
   const qs = Object.entries(params).map(([k, x]) => `${k}=${encodeURIComponent(x).replace(/%2C/g, ',')}`).join('&');
-  const url = `${base(env)}/${path}?${qs}`;
+  const url = `${base(env)}/${path}${qs ? `?${qs}` : ''}`;
   for (let intento = 0; intento < 2; intento++) {
     const r = await fetchRetry(url, { method: 'GET', redirect: 'manual', headers: { ...HDR, Authorization: `Bearer ${v.token}` } }, budget, { tries: 2 });
     const j = await r.clone().json().catch(() => null);
@@ -129,6 +134,57 @@ export async function pacs(env, url) {
   if (y < 2026 || y > 2100) throw new HttpError(400, 'Año no válido');
   const data = await iget(env, 'report/pacs', { codigoProceso: procesos(env).join(','), idLocal: RAIZ, desde: `${y}-01-01`, hasta: `${y}-12-31` }, new Budget(6));
   return json({ items: filasPac(data), year: y, at: now() }, 200, { 'Cache-Control': 'private, max-age=600' });
+}
+
+const txt = (x) => String(x ?? '').trim();
+/** Comentarios de una tarea: la API los da como texto u objetos con el texto en distintos campos. */
+const comentarios = (xs) => (Array.isArray(xs) ? xs : []).map((c) => (typeof c === 'string' ? { texto: c } : { texto: txt(c?.texto ?? c?.comentario ?? c?.mensaje ?? c?.descripcion), por: txt(c?.nombreUsuario ?? c?.nombreCreadoPor ?? c?.usuario) || null, fecha: fecha(c?.fecha ?? c?.creado) })).filter((c) => c.texto);
+
+/** Ficha de un PAC de iFlares → puntos agrupados por pestaña y sección, con tareas y comentarios. Sin fotos. */
+export function planoPac(d) {
+  const secciones = [];
+  (function walk(nodos, ruta) {
+    for (const n of Array.isArray(nodos) ? nodos : []) {
+      if (Array.isArray(n?.hijos)) { walk(n.hijos, [...ruta, txt(n.nombreCampo ?? n.nombre ?? n.etiqueta)]); continue; }
+      if (!n?.nombreCampo) continue;
+      const nombre = ruta.filter(Boolean).join(' · ') || 'General';
+      let s = secciones.find((x) => x.nombre === nombre);
+      if (!s) secciones.push((s = { nombre, puntos: [] }));
+      s.puntos.push({
+        punto: txt(n.nombreCampo),
+        resultado: (Array.isArray(n.valorTexto) ? n.valorTexto : [n.valorTexto]).map(txt).filter(Boolean).join(', '),
+        accion: txt(n.accion) || null,
+        limite: fecha(n.limite),
+        observaciones: (Array.isArray(n.adjuntosInstancia) ? n.adjuntosInstancia : []).map((a) => txt(a?.comentario)).filter(Boolean),
+        fotos: (Array.isArray(n.adjuntosInstancia) ? n.adjuntosInstancia.length : 0) + (Array.isArray(n.adjuntos) ? n.adjuntos.length : 0),
+        tareas: (Array.isArray(n.tareas) ? n.tareas : []).map((t) => ({
+          nombre: txt(t?.nombre), hecha: t?.valor != null && t?.valor !== '', valor: t?.valor ?? null, justificacion: txt(t?.justificacion) || null,
+          descripcion: txt(t?.descripcion) || null, por: txt(t?.nombreRellenadaPor) || null, fecha: fecha(t?.rellenada), limite: fecha(t?.limite), comentarios: comentarios(t?.comentarios),
+        })),
+      });
+    }
+  })(d?.campos, []);
+  const num = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
+  const estado = d?.cerrado ? 'Cerrado' : d?.aprobado ? 'Aprobado' : d?.aprobacionSolicitada ? 'Aprobación solicitada' : d?.lanzado ? 'Lanzado' : 'Creado';
+  return {
+    id: String(d?.id ?? ''), proceso: txt(d?.nombreProceso), local: txt(d?.nombreLocal), idLocal: num(d?.idLocal), estado,
+    auditoria: { id: d?.idInstancia != null ? String(d.idInstancia) : null, nota: num(d?.puntuacionInstancia), auditor: txt(d?.nombreAuditadoPor) || null },
+    creado: fecha(d?.creado), creadoPor: txt(d?.nombreCreadoPor) || null, lanzado: fecha(d?.lanzado), limite: fecha(d?.limite), vencido: !!d?.vencido,
+    cerrado: fecha(d?.cerrado), cerradoPor: txt(d?.nombreCerradoPor) || null, aprobado: fecha(d?.aprobado),
+    tareas: num(d?.tareasPosibles), completadas: num(d?.tareasCompletadas), vencidas: num(d?.tareasVencidas), puntuacion: num(d?.puntuacion),
+    historial: (Array.isArray(d?.historial) ? d.historial : []).map((h) => ({ tipo: txt(h?.tipo), por: txt(h?.nombreUsuario) || null, fecha: fecha(h?.fecha) })),
+    secciones,
+  };
+}
+
+/** GET /api/iflares/pac?id=14290 → ficha de UN PAC de la cartera, en vivo (caché privada 5 minutos). */
+export async function pac(env, url) {
+  const id = String(url.searchParams.get('id') || '');
+  if (!/^\d{1,9}$/.test(id)) throw new HttpError(400, 'PAC no válido');
+  const d = await iget(env, `pac/${id}`, {}, new Budget(4));
+  const out = planoPac(d);
+  if (!CARTERA_IDS.includes(out.idLocal)) throw new HttpError(404, 'Ese PAC no es de un local de tu cartera');
+  return json(out, 200, { 'Cache-Control': 'private, max-age=300' });
 }
 
 export async function disconnect(env, session) {

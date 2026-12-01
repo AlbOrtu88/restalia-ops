@@ -4,7 +4,7 @@
 // Rutas comprobadas el 27-nov-2026 con la sesión de Alberto: «Chequeos» = /processes y cada local = /processes/<id>.
 // Si iFlares cambia las rutas o los locales asignados, basta tocar este archivo.
 import { norm, esc } from './utils.js';
-import { toast, icon } from './ui.js';
+import { toast, icon, openSheet } from './ui.js';
 import { request } from '../adapters/backend.js';
 
 export const IFLARES_BASE = 'https://app.iflares.com';
@@ -159,10 +159,75 @@ export function pacRow(x, { titulo = null } = {}) {
     abierto && x.pacLimite && (x.vencido ? `venció el ${fechaCorta(x.pacLimite)}` : `vence el ${fechaCorta(x.pacLimite)}`),
     `auditoría del ${fechaCorta(x.fecha)}`,
   ].filter(Boolean).map(esc).join(' · ');
-  // Con PAC: su ficha en iFlares (/pac/<id>), que se ve también cerrado, con tareas, puntuación y auditor.
-  // Sin PAC: los chequeos del local.
+  // Con PAC: se abre su ficha dentro de la app (también cerrado). Sin PAC: los chequeos del local en iFlares.
+  const left = `<span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>`;
+  if (x.pacId) return `<button type="button" class="li" data-if-pac="${esc(x.pacId)}" style="width:100%;text-align:left;color:inherit">${left}${icon('right', 'sm')}</button>`;
   const id = IFLARES_LOCALES.find((r) => r[0] === x.codigo)?.[2];
-  const href = x.pacId ? `${IFLARES_BASE}/pac/${encodeURIComponent(x.pacId)}` : id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
-  return `<a class="li" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
-    <span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>${icon('external', 'sm')}</a>`;
+  const href = id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
+  return `<a class="li" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${left}${icon('external', 'sm')}</a>`;
+}
+
+const pacCache = new Map();
+/** Ficha de un PAC (puntos, tareas, comentarios y nota de la auditoría), leída en vivo de iFlares por el backend. */
+export function ifPac(id) {
+  const k = String(id);
+  const c = pacCache.get(k);
+  if (c && Date.now() - c.at < 5 * 6e4) return c.p;
+  const p = request(`/iflares/pac?id=${encodeURIComponent(k)}`, { system: 'iFlares', timeout: 30000 });
+  pacCache.set(k, { at: Date.now(), p });
+  p.catch(() => pacCache.delete(k));
+  return p;
+}
+
+const fechaLarga = (s) => (s ? new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const pct = (n) => (n == null ? '—' : `${Math.round(n * 100)}%`);
+
+function puntoHtml(pt) {
+  const tareas = pt.tareas.map((t) => `<div class="row small" style="gap:6px;align-items:flex-start;margin-top:4px">
+      <span style="color:var(--${t.hecha ? 'green' : 'amber'})">${icon(t.hecha ? 'check' : 'clock', 'sm')}</span>
+      <div><div>${esc(t.nombre || 'Tarea')}${t.hecha && t.por ? ` <span class="xs subtle">· ${esc(t.por)}${t.fecha ? `, ${fechaCorta(t.fecha)}` : ''}</span>` : ''}</div>
+      ${[t.justificacion, t.descripcion].filter(Boolean).map((x) => `<div class="xs subtle" style="white-space:pre-wrap">${esc(x)}</div>`).join('')}
+      ${t.comentarios.map((c) => `<div class="xs" style="white-space:pre-wrap">💬 ${esc(c.texto)}${c.por ? ` <span class="subtle">· ${esc(c.por)}</span>` : ''}</div>`).join('')}</div></div>`).join('');
+  return `<div style="padding:10px 0;border-top:1px solid var(--border)">
+    <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b class="small">${esc(pt.punto)}</b>${pt.resultado ? `<span class="badge">${esc(pt.resultado)}</span>` : ''}</div>
+    ${pt.observaciones.map((o) => `<div class="xs subtle" style="white-space:pre-wrap;margin-top:2px">Auditoría: ${esc(o)}</div>`).join('')}
+    ${pt.accion ? `<div class="xs" style="margin-top:2px">Acción: ${esc(pt.accion)}</div>` : ''}
+    ${pt.fotos ? `<div class="xs subtle">${pt.fotos} foto${pt.fotos === 1 ? '' : 's'} en iFlares</div>` : ''}
+    ${tareas}</div>`;
+}
+
+/** Ficha de un PAC dentro de la app. Solo lectura: lo que se haga con el PAC se hace en iFlares. */
+export function openPac(id) {
+  openSheet({
+    title: `PAC ${id}`,
+    wide: true,
+    body: '<div data-if-body><p class="small subtle">Cargando de iFlares…</p></div>',
+    footer: `<a class="btn" href="${IFLARES_BASE}/pac/${encodeURIComponent(id)}" target="_blank" rel="noopener">${icon('external', 'sm')}Abrir en iFlares</a>`,
+    async onMount(el) {
+      const box = el.querySelector('[data-if-body]');
+      try {
+        const p = await ifPac(id);
+        const prop = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '');
+        const pendientes = p.secciones.flatMap((s) => s.puntos).filter((pt) => pt.tareas.some((t) => !t.hecha)).length;
+        box.innerHTML = `<div class="stack">
+          <div><b>${esc(p.local)}</b><div class="xs subtle">${esc(p.proceso)}</div></div>
+          <div class="grid g2 keep2">
+            <div class="card kpi"><div class="k-label">Nota de la auditoría</div><div class="k-value">${pct(p.auditoria?.nota)}</div></div>
+            <div class="card kpi"><div class="k-label">Tareas hechas</div><div class="k-value">${p.completadas ?? 0}/${p.tareas ?? '?'}</div><div class="k-foot">${esc(p.estado)}${p.vencido ? ' · vencido' : ''}</div></div>
+          </div>
+          <dl class="props">${prop('Auditoría', fechaLarga(p.creado))}${prop('Creado por', p.creadoPor)}${prop('Fecha límite', fechaLarga(p.limite))}${prop('Cerrado', p.cerrado ? `${fechaLarga(p.cerrado)}${p.cerradoPor ? ` por ${p.cerradoPor}` : ''}` : '')}</dl>
+          ${pendientes ? `<p class="small" style="margin:0">${pendientes} punto${pendientes === 1 ? '' : 's'} con tareas sin hacer.</p>` : ''}
+          ${p.secciones.map((s) => `<details class="card" ${s.puntos.some((pt) => pt.tareas.some((t) => !t.hecha)) ? 'open' : ''}><summary class="card-h" style="cursor:pointer"><h3 style="font-size:15px">${esc(s.nombre)}</h3><span class="badge">${s.puntos.length}</span></summary>
+            <div class="card-b" style="padding-top:0">${s.puntos.map(puntoHtml).join('')}</div></details>`).join('') || '<p class="small subtle">Este PAC no tiene puntos.</p>'}
+        </div>`;
+      } catch (e) { box.innerHTML = `<p class="small">${esc(e.message)}</p><p class="small subtle">Puedes abrirlo en iFlares con el botón de abajo.</p>`; }
+    },
+  });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-if-pac]');
+    if (b) { e.preventDefault(); openPac(b.dataset.ifPac); }
+  });
 }

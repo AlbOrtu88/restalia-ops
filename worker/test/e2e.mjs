@@ -172,6 +172,12 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   const p322 = j3.items.find((x) => x.id === '900001');
   ok(p322?.estado === 'Lanzado' && p322.pacId === '14290' && p322.tareas === 66 && p322.completadas === 16 && p322.pacLimite?.startsWith('2026-12-16') && p322.vencido === false && p322.fecha === '2026-10-15T11:06:32', 'iFlares: PAC en campos planos');
   ok(j3.items.find((x) => x.id === '900003')?.vencido === true && j3.items.find((x) => x.id === '900002')?.estado === 'Sin PAC', 'iFlares: PAC vencido y auditoría sin PAC');
+  j3 = await (await req('/api/iflares/pac?id=14290', { cookie })).json();
+  ok(j3.id === '14290' && j3.estado === 'Lanzado' && j3.auditoria?.nota === 0.53 && j3.secciones?.[0]?.nombre === 'INTERIOR · INSTALACIONES GENERALES' && j3.secciones[0].puntos.length === 2, 'iFlares: ficha del PAC por secciones con la nota de la auditoría');
+  const sp = j3.secciones[0].puntos;
+  ok(sp[0].resultado === 'PARCIALMENTE' && sp[0].observaciones[0] === 'Polvo FICTICIO en los marcos' && sp[0].tareas[0].hecha === true && sp[1].tareas[0].hecha === false && sp[1].tareas[0].comentarios[0]?.texto === 'Pendiente de limpieza FICTICIA', 'iFlares: puntos con resultado, observación, tareas y comentarios');
+  r3 = await req('/api/iflares/pac?id=99', { cookie }); ok(r3.status === 404, 'iFlares: PAC de un local fuera de la cartera → 404');
+  r3 = await req('/api/iflares/pac?id=../usuario', { cookie }); ok(r3.status === 400, 'iFlares: id de PAC manipulado → 400');
   r3 = await req('/api/iflares/pacs?year=1999', { cookie }); ok(r3.status === 400, 'iFlares: año manipulado → 400');
   await fetch(M + '/__iflares-expire');
   r3 = await req('/api/iflares/pacs', { cookie }); ok(r3.status === 409, 'iFlares: sesión caducada sin contraseña → 409 y desconecta');
@@ -179,7 +185,7 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   await fetch(M + '/__iflares-expire');
   j3 = await (await req('/api/iflares/pacs', { cookie })).json(); ok(j3.items?.length === 3, 'iFlares: sesión caducada → vuelve a entrar sola');
   const icalls = await (await fetch(M + '/__iflares')).json();
-  ok(icalls.every((c) => c.startsWith('GET report/pacs?') || c === 'PUT usuario/alberto/validate'), 'iFlares: solo el login y lecturas del informe llegan al servidor');
+  ok(icalls.every((c) => c.startsWith('GET report/pacs?') || /^GET pac\/\d+$/.test(c) || c === 'PUT usuario/alberto/validate'), 'iFlares: solo el login y lecturas del informe llegan al servidor');
   ok(icalls.some((c) => c.includes('codigoProceso=4a9cdd86-bb51-4c23-9f44-4e076bd4988b,') && c.includes('idLocal=2147') && c.includes('desde=2026-01-01')), 'iFlares: parámetros fijos como la web');
   const au3 = await (await req('/api/audit', { cookie })).json(); ok(au3.items.some((a) => a.action === 'iflares.reconnect') && !JSON.stringify(au3).includes('clave-ficticia'), 'iFlares: auditado sin la contraseña');
   j3 = await (await fetch(B + '/api/health')).json(); ok(j3.iflares === true, 'health: iFlares conectado');

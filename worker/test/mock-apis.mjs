@@ -60,6 +60,21 @@ function iflares(req, res, body, sub) {
     ifila([900003, '2026-09-01 10:00:00', 'TGB0001', 'TGB LOCAL FICTICIO', 'X', 'Centro', 'ESPAÑA', 'TGB', 'AUDITORÍAS', 'AUDITORÍA COMPLETA 2026 (NUEVA)', 14000, 'Cerrado', '2026-09-02 10:00:00', '2026-09-02 10:05:00', '2026-10-30 00:00:00', 1, null, '2026-10-01 09:00:00', '2026-10-02 09:00:00', 40, 0, 3, 0]),
     ifila([900004, '2026-11-01 10:00:00', '9999', 'LOCAL DE OTRO ASESOR FICTICIO', 'X', 'Centro', 'ESPAÑA', '100M', 'AUDITORÍAS', 'AUDITORÍA COMPLETA 2026 (NUEVA)', null, 'Sin PAC', null, null, null, null, null, null, null, null, null, null, null]),
   ] } });
+  const pm = sub.match(/^pac\/(\d+)$/);
+  if (pm) {
+    const punto = (nombreCampo, valorTexto, tareas, comentario) => ({ codigoCampo: 'c-' + nombreCampo.length, tipo: 'CATALOGO', valor: '1453', nombreCampo, valorTexto: [valorTexto], limite: null, accion: null, adjuntos: [], adjuntosInstancia: comentario ? [{ link: 'x/datos/1.jpg', comentario }] : [], tareas });
+    const tarea = (nombre, valor, extra = {}) => ({ nombre, valor, justificacion: null, descripcion: null, nombreRellenadaPor: valor != null ? 'Persona FICTICIA' : null, rellenada: valor != null ? '2026-11-11 16:11:35' : null, comentarios: [], adjuntos: [], limite: null, ...extra });
+    return send(200, { result: 'success', data: {
+      id: Number(pm[1]), idInstancia: 900001, puntuacionInstancia: 0.53, nombreProceso: 'AUDITORÍA COMPLETA 2026 (NUEVA)', idLocal: pm[1] === '99' ? 9999 : 2360, nombreLocal: '100M LOCAL FICTICIO (AVILA)',
+      creado: '2026-10-16 13:34:08', nombreCreadoPor: 'Auditora FICTICIA', nombreAuditadoPor: 'SISTEMA', lanzado: '2026-10-16 13:39:40', limite: '2026-12-16 00:00:00', vencido: false, aprobacionSolicitada: null, aprobado: null, cerrado: null,
+      tareasPosibles: 2, tareasCompletadas: 1, tareasVencidas: 0, puntuacion: 0.5,
+      historial: [{ tipo: 'CREADO', nombreUsuario: 'Auditora FICTICIA', fecha: '2026-10-16 13:34:08' }],
+      campos: [{ tipo: 'PESTANA', nombreCampo: 'INTERIOR', hijos: [{ tipo: 'SECCION', nombreCampo: 'INSTALACIONES GENERALES', hijos: [
+        punto('CUADROS FICTICIOS LIMPIOS', 'PARCIALMENTE', [tarea('¿Se ha solucionado? OK', 1)], 'Polvo FICTICIO en los marcos'),
+        punto('SUELO FICTICIO SIN MANCHAS', 'NO', [tarea('¿Se ha solucionado?', null, { comentarios: [{ texto: 'Pendiente de limpieza FICTICIA', nombreUsuario: 'Gerente FICTICIO', fecha: '2026-11-12 10:00:00' }] })]),
+      ] }] }],
+    } });
+  }
   return send(404, { result: 'error', messages: ['No encontrado'] });
 }
 
