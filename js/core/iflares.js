@@ -159,8 +159,10 @@ export function pacRow(x, { titulo = null } = {}) {
     abierto && x.pacLimite && (x.vencido ? `venció el ${fechaCorta(x.pacLimite)}` : `vence el ${fechaCorta(x.pacLimite)}`),
     `auditoría del ${fechaCorta(x.fecha)}`,
   ].filter(Boolean).map(esc).join(' · ');
+  // Con PAC: su ficha en iFlares (/pac/<id>), que se ve también cerrado, con tareas, puntuación y auditor.
+  // Sin PAC: los chequeos del local.
   const id = IFLARES_LOCALES.find((r) => r[0] === x.codigo)?.[2];
-  const href = id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
+  const href = x.pacId ? `${IFLARES_BASE}/pac/${encodeURIComponent(x.pacId)}` : id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
   return `<a class="li" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
     <span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>${icon('external', 'sm')}</a>`;
 }

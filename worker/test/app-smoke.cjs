@@ -78,6 +78,8 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
     const saKpi = await page.locator('[data-sa-kpi]').innerText().catch(() => '');
     ok(/Incidencias abiertas\s*1\s*SysAid/.test(saKpi), `${name}: cuadro «Incidencias abiertas» con los tickets de SysAid del local`);
+    const antesKpi = await page.evaluate(() => location.hash); await page.click('[data-sa-kpi]'); await page.waitForTimeout(400);
+    ok((await page.evaluate(() => location.hash)) === antesKpi, `${name}: el cuadro «Incidencias abiertas» lleva a los tickets de este local, no a la lista general`);
     await page.click('[data-sa-list] [data-sa-ticket="900002"]'); await page.waitForTimeout(700);
     const ficha = await page.locator('.sheet').innerText().catch(() => '');
     ok(/Queja FICTICIA/.test(ficha) && /UDO > RRSS > OPERATIVA/.test(ficha) && /Respuesta FICTICIA/.test(ficha) && await page.locator('.sheet a[href$="/servicePortal/SRview/900002"]').count() === 1, `${name}: al tocar un ticket se ve qué ha pasado, sus notas y el botón para responder en SysAid`);
