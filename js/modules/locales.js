@@ -404,6 +404,14 @@ function detail(view, id) {
     <div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="pane">${panes[st.tab] || panes.resumen}</div>`;
   if (!view._tb) { view._tb = 1; on(view, 'click', '[data-tab]', (e, b) => { st.tab = b.dataset.tab; detail(view, view._lid); }); on(view, 'click', '[data-propose]', () => { const cur = store.find('locales', view._lid); if (cur) proposeChange(cur, () => detail(view, view._lid)); }); on(view, 'click', '[data-schedule]', () => { const cur = store.find('locales', view._lid); if (cur) scheduleVisit(cur); });
+    // Los cuadros «Incidencias abiertas» y «Última auditoría» llevan a la tarjeta de ESTE local, no a la lista general.
+    on(view, 'click', '[data-sa-kpi], [data-if-kpi]', (e, el) => {
+      const card = view.querySelector(el.matches('[data-sa-kpi]') ? '[data-sa-list]' : '[data-if-list]')?.closest('.card');
+      if (!card) return;
+      e.preventDefault();
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.animate?.([{ boxShadow: '0 0 0 3px var(--accent, #2563eb)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1200 });
+    });
     on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
     on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
