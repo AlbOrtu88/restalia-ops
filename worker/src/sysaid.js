@@ -118,6 +118,23 @@ export async function tickets(env) {
   return json({ items, counts, at: now() }, 200, { 'Cache-Control': 'private, max-age=120' });
 }
 
+/** Campos de la ficha de un ticket (los mismos que muestra el portal). Se leen al abrirlo y no se guardan. */
+const DETALLE = 'id,sr_type,title,description,status,priority,urgency,problem_type,problem_sub_type,third_level_category,responsibility,notes,solution,insert_time,update_time';
+
+/** GET /api/sysaid/ticket?id=119766 → descripción, categoría y notas de UN ticket (en vivo, sin caché ni copia en D1). */
+export async function ticket(env, url) {
+  const id = String(url.searchParams.get('id') || '');
+  if (!/^\d{1,10}$/.test(id)) throw new HttpError(400, 'Número de ticket no válido');
+  const d = await sget(env, `sr/${id}`, { originalNotesOrder: 'true', convertActivitiesToText: '1', fields: DETALLE }, new Budget(4));
+  const info = Object.fromEntries((Array.isArray(d?.info) ? d.info : []).map((f) => [f.key, f]));
+  const cap = (k) => String(info[k]?.valueCaption ?? (typeof info[k]?.value === 'string' ? info[k].value : '') ?? '').trim();
+  const notas = (Array.isArray(info.notes?.value) ? info.notes.value : []).map((n) => String(typeof n === 'string' ? n : n?.text ?? '').trim()).filter(Boolean);
+  const categoria = [cap('problem_type'), cap('problem_sub_type'), cap('third_level_category')].filter(Boolean).join(' > ');
+  const base = plano(d);
+  return json({ ...base, id: String(d?.id ?? id), descripcion: cap('description'), categoria, asignado: cap('responsibility'), solucion: cap('solution'), notas },
+    200, { 'Cache-Control': 'no-store' });
+}
+
 export async function disconnect(env, session) {
   await vaultDel(env, 'sysaid');
   await audit(env, 'sysaid.disconnect', { actor: session.user });

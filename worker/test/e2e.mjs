@@ -169,6 +169,9 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   j2 = await (await req('/api/sysaid/tickets', { cookie })).json();
   ok(j2.items?.length === 3 && j2.items[0].id === '900001' && j2.items[0].titulo === 'TGB CC PRUEBA FICTICIA (MADRID)' && j2.items[0].estado === 'Abierto' && j2.items[0].prioridad === 'Alta' && j2.items[0].creado?.startsWith('2026-11-27'), 'SysAid: tickets abiertos en campos planos');
   ok(j2.counts?.actions === 2 && j2.counts?.closed === 0, 'SysAid: contadores del portal');
+  j2 = await (await req('/api/sysaid/ticket?id=900002', { cookie })).json();
+  ok(j2.descripcion === 'Queja FICTICIA de un cliente' && j2.categoria === 'UDO > RRSS > OPERATIVA' && j2.notas?.[0]?.includes('Respuesta FICTICIA') && j2.asignado === 'Persona FICTICIA', 'SysAid: detalle de un ticket con descripción, categoría y notas');
+  r2 = await req('/api/sysaid/ticket?id=../login', { cookie }); ok(r2.status === 400, 'SysAid: número de ticket manipulado → 400');
   await fetch(M + '/__sysaid-expire');
   r2 = await req('/api/sysaid/tickets', { cookie }); ok(r2.status === 409, 'SysAid: sesión caducada sin contraseña guardada → 409 y desconecta');
   j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: la sesión caducada se borra');

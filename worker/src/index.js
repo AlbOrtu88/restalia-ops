@@ -123,6 +123,7 @@ async function api(req, env, url) {
   if (p === '/sysaid/status' && m === 'GET') return sysaid.status(env);
   if (p === '/sysaid/connect' && m === 'POST') return sysaid.connect(env, await req.json().catch(() => ({})), session);
   if (p === '/sysaid/tickets' && m === 'GET') return sysaid.tickets(env);
+  if (p === '/sysaid/ticket' && m === 'GET') return sysaid.ticket(env, url);
   if (p === '/sysaid/disconnect' && m === 'POST') return sysaid.disconnect(env, session);
 
   // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.

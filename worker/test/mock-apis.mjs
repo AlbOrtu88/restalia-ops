@@ -82,6 +82,11 @@ function sysaid(req, res, body, sub) {
   if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN SYSAID DETECTADA' });
   if (!(req.headers.cookie || '').includes(`JSESSIONID=SES-${sysaidSes}`)) return send(401, { status: '401', message: 'Session expired' });
   if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'TCO LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')]);
+  if (sub === 'sr/900002') return send(200, { id: '900002', info: [
+    { key: 'title', value: 'TCO LOCAL PRUEBA 1', valueCaption: 'TCO LOCAL PRUEBA 1' }, { key: 'description', value: 'Queja FICTICIA de un cliente', valueCaption: 'Queja FICTICIA de un cliente' },
+    { key: 'problem_type', value: 'UDO', valueCaption: 'UDO' }, { key: 'problem_sub_type', value: 'RRSS', valueCaption: 'RRSS' }, { key: 'third_level_category', value: 'OPERATIVA', valueCaption: 'OPERATIVA' },
+    { key: 'status', value: 2, valueCaption: 'Abierto' }, { key: 'priority', value: 3, valueCaption: 'Alta' }, { key: 'responsibility', value: 1, valueCaption: 'Persona FICTICIA' },
+    { key: 'notes', value: ['Alberto (30-11-2026 13:56:55):\r\n\tRespuesta FICTICIA'], valueCaption: null }] });
   if (sub === 'sr/count') return send(200, { count: 0 });
   if (sub === 'action_item/count') return send(200, { count: 2 });
   return send(404, { message: 'Not found' });

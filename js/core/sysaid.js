@@ -5,7 +5,7 @@
 //   /servicePortal/SRview/<id> (un ticket, con «Agregar nota»).
 // El título de cada ticket es el nombre del local tal como figura en iFlares: «TGB CC PLANETOCIO (COLLADO VILLALBA)».
 import { norm, esc } from './utils.js';
-import { icon } from './ui.js';
+import { icon, openSheet } from './ui.js';
 import { request } from '../adapters/backend.js';
 import { iflaresNombre } from './iflares.js';
 
@@ -57,13 +57,44 @@ export function saStatus(fresh = false) {
   return statusP;
 }
 
-/** Fila de un ticket: abre su página en SysAid (allí se responde con «Agregar nota»). */
+/** Fila de un ticket: al tocarla se abre su ficha (qué ha pasado y notas) dentro de la app. */
 export function ticketRow(t, { showTitle = true } = {}) {
   const color = /alta|urgente|cr[ií]tica/i.test(t.prioridad) ? 'red' : /media/i.test(t.prioridad) ? 'amber' : 'blue';
   const dias = t.creado ? Math.max(0, Math.round((Date.now() - new Date(t.creado)) / 864e5)) : null;
   const sub = [showTitle && `#${t.id}`, showTitle && t.tipo, t.estado, t.prioridad && `Prioridad ${t.prioridad.toLowerCase()}`, dias != null && (dias === 0 ? 'abierto hoy' : `hace ${dias} ${dias === 1 ? 'día' : 'días'}`)].filter(Boolean).map(esc).join(' · ');
-  return `<a class="li" href="${saTicketUrl(t.id)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
-    <span class="li-icon ${color}">${icon('alert', 'sm')}</span><div class="li-main"><div class="li-title">${showTitle ? esc(t.titulo) : `${esc(t.tipo || 'Ticket')} #${esc(t.id)}`}</div><div class="li-sub">${sub}</div></div>${icon('external', 'sm')}</a>`;
+  return `<button type="button" class="li" data-sa-ticket="${esc(t.id)}" style="width:100%;text-align:left;color:inherit">
+    <span class="li-icon ${color}">${icon('alert', 'sm')}</span><div class="li-main"><div class="li-title">${showTitle ? esc(t.titulo) : `${esc(t.tipo || 'Ticket')} #${esc(t.id)}`}</div><div class="li-sub">${sub}</div></div>${icon('right', 'sm')}</button>`;
+}
+
+/** Ficha de un ticket: la descripción y las notas se piden a SysAid al abrirla y no se guardan en ningún sitio. */
+export function openTicket(id) {
+  openSheet({
+    title: `Ticket #${id}`,
+    body: '<div data-sa-body><p class="small subtle">Cargando de SysAid…</p></div>',
+    footer: `<a class="btn primary" href="${saTicketUrl(id)}" target="_blank" rel="noopener">${icon('external', 'sm')}Responder en SysAid</a>`,
+    async onMount(el) {
+      const box = el.querySelector('[data-sa-body]');
+      try {
+        const t = await request(`/sysaid/ticket?id=${encodeURIComponent(id)}`, { system: 'SysAid', timeout: 30000 });
+        const fecha = t.creado ? new Date(t.creado).toLocaleString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+        const prop = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '');
+        box.innerHTML = `<div class="stack">
+          <div><b>${esc(t.titulo || '')}</b><div class="xs subtle">${esc([t.tipo, t.estado, t.prioridad && `prioridad ${t.prioridad.toLowerCase()}`].filter(Boolean).join(' · '))}</div></div>
+          <dl class="props">${prop('Categoría', t.categoria)}${prop('Abierto', fecha)}${prop('Asignado a', t.asignado)}</dl>
+          <div><div class="xs subtle" style="margin-bottom:4px">Qué ha pasado</div><p style="white-space:pre-wrap;margin:0">${esc(t.descripcion || 'Sin descripción.')}</p></div>
+          ${t.solucion ? `<div><div class="xs subtle" style="margin-bottom:4px">Solución</div><p style="white-space:pre-wrap;margin:0">${esc(t.solucion)}</p></div>` : ''}
+          <div><div class="xs subtle" style="margin-bottom:4px">Notas · ${t.notas?.length || 0}</div>${(t.notas || []).map((n) => `<p class="small" style="white-space:pre-wrap;margin:0 0 8px">${esc(n.replace(/\r?\n\t?/g, '\n'))}</p>`).join('') || '<p class="small subtle" style="margin:0">Todavía sin notas.</p>'}</div>
+        </div>`;
+      } catch (e) { box.innerHTML = `<p class="small">${esc(e.message)}</p><p class="small subtle">Puedes abrirlo directamente en SysAid con el botón de abajo.</p>`; }
+    },
+  });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-sa-ticket]');
+    if (b) { e.preventDefault(); openTicket(b.dataset.saTicket); }
+  });
 }
 
 /** Botón «SysAid» para la ficha de un local: abre «Mis tickets». */
