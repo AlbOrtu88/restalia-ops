@@ -15,6 +15,9 @@ export const SCHEMA = {
   // Ficha privada de cada local (código, horario, gerente, franquiciado, códigos de proveedor) importada del Excel de cartera.
   // Vive solo en el backend (D1), nunca en el repositorio, y se cruza con el local por `localId` (id de la página de Notion).
   fichas:           { layer: 'C', system: 'backend', origin: 'Backend privado · Excel de cartera', label: 'Fichas de local', readOnly: true },
+  // Informes de visita (pie «UDO / INFORME DE VISITAS»): fortalezas, mejoras, acciones, conclusión y seguimiento por local.
+  // Privados en el backend (D1), nunca en el repositorio. Su fecha es la «Última visita» del local.
+  informesVisita:   { layer: 'C', system: 'backend', origin: 'Backend privado · Informes de visita', label: 'Informes de visita', readOnly: true },
   aprobaciones:     { layer: 'A', system: 'notion', origin: 'Notion · Bandeja de aprobaciones', label: 'Aprobaciones' },
   actividad:        { layer: 'A', system: 'notion', origin: 'Notion · Historial de cambios', label: 'Historial de cambios' },
   eventos:          { layer: 'A+B', system: 'notion|graph', origin: 'Notion · Agenda Restalia + Outlook Calendar', label: 'Agenda' },
@@ -35,7 +38,7 @@ const SEED_VERSION = 1;
 const DEFAULT_SETTINGS = {
   theme: 'auto', lang: 'es', userName: 'Alberto', company: 'Restalia',
   backendUrl: '', aiProvider: 'auto', aiModel: '', showDemo: true, seedVersion: 0, settingsVersion: 2,
-  syncCursor: null, lastSync: null, demoAutoHidden: false, fichasVersion: 1,
+  syncCursor: null, lastSync: null, demoAutoHidden: false, fichasVersion: 1, informesVersion: 1,
 };
 
 const safe = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -78,6 +81,8 @@ export function init() {
   if ((saved.settingsVersion || 1) < 2) { if (settings.aiProvider === 'none') settings.aiProvider = 'auto'; settings.settingsVersion = 2; }
   // Fichas de local (30-nov-2026): los dispositivos que ya tenían cursor de sincronización las habrían saltado; se descarga todo una vez.
   if ((saved.fichasVersion || 0) < 1) { settings.syncCursor = null; settings.fichasVersion = 1; }
+  // Informes de visita (1-dic-2026): igual que las fichas, una descarga completa para no saltarse los ya cargados.
+  if ((saved.informesVersion || 0) < 1) { settings.syncCursor = null; settings.informesVersion = 1; }
   data = safe.get(DATA_KEY);
   if (!data || settings.seedVersion !== SEED_VERSION) {
     data = seedDemo();
@@ -219,6 +224,20 @@ export function applyRemote(records) {
   if (touched.locales || touched.fichas) enrichLocales();
   if (Object.keys(touched).length) { persist(); listeners.forEach((fn) => fn('*')); }
   return touched;
+}
+/** Informes de visita de un local, del más reciente al más antiguo. */
+export const informesDe = (localId) => (data.informesVisita || []).filter((x) => x.localId === localId).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+/**
+ * Última visita de un local: lo más reciente entre las visitas registradas (Notion o app), los informes de visita
+ * y la «Fecha última visita» de Notion. Devuelve { fecha, tipo: 'visita'|'informe'|'notion', ref } o null.
+ */
+export function ultimaVisita(localId) {
+  const l = find('locales', localId);
+  const c = [];
+  all('visitas').filter((v) => v.localId === localId && v.fecha).forEach((v) => c.push({ fecha: v.fecha, tipo: 'visita', ref: v.id }));
+  informesDe(localId).forEach((x) => c.push({ fecha: `${x.fecha}T12:00:00`, tipo: 'informe', ref: x.id }));
+  if (l?.ultimaVisita) c.push({ fecha: l.ultimaVisita, tipo: 'notion', ref: null });
+  return c.sort((a, b) => new Date(b.fecha) - new Date(a.fecha))[0] || null;
 }
 /** Ficha privada (Excel de cartera) de un local, o null. */
 export const fichaDe = (localId) => (localId ? (data.fichas || []).find((f) => f.localId === localId) || null : null);

@@ -51,6 +51,17 @@ export async function retrieve(env, question) {
   section('Visitas (últimos 14 días y próximas 21)');
   visitas.filter((x) => x.fecha && Math.abs(Date.parse(x.fecha) - t) < 21 * DAY).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 25)
     .forEach((x) => add('visitas', x, `${fmt(x.fecha)} · ${x.titulo || 'Visita'} · ${loc(x) || 'local s/d'} · estado ${x.estado || '—'}${x.resultado ? ' · resultado ' + x.resultado : ''}`, x.url, 'Notion'));
+  // Informes de visita (UDO, privados en D1): conclusión, acciones y lo pendiente de cada local visitado.
+  const informes = await load(env, 'informesVisita', 200);
+  const ultimoInforme = {};
+  informes.forEach((x) => { if (!ultimoInforme[x.localId] || x.fecha > ultimoInforme[x.localId]) ultimoInforme[x.localId] = x.fecha; });
+  if (informes.length && /visita|informe|local|accion|mejora|pendiente|seguimiento|correg|homolog/.test(q)) {
+    section('Informes de visita (UDO · privados)');
+    informes.sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 15).forEach((x) => {
+      const pend = (x.seguimiento || []).filter((s) => s.estado === 'Pendiente').map((s) => s.texto);
+      add('informes', x, `${x.fecha} · ${x.localNombre} · conclusión: ${String(x.conclusion || '').slice(0, 220)} · acciones: ${(x.acciones || []).slice(0, 5).join(' / ').slice(0, 400)}${pend.length ? ' · PENDIENTE: ' + pend.join(' / ') : ''}`, null, 'Informe de visita');
+    });
+  }
   section('Comunicaciones recientes (Outlook y Teams, prioridad y solicitud detectadas por reglas)');
   const days = /\bhoy\b/.test(q) ? 1 : /semana/.test(q) ? 7 : 3;
   mensajes.filter((x) => x.fecha && Date.parse(x.fecha) > t - days * DAY).sort((a, b) => (b.importante - a.importante) || b.fecha.localeCompare(a.fecha)).slice(0, 30)
@@ -61,7 +72,7 @@ export async function retrieve(env, question) {
   }
   if (/local|visitar|tienda|restaurante/.test(q)) {
     section('Locales (Notion · Locales)');
-    locales.slice(0, 60).forEach((x) => add('locales', x, `${x.nombre} · estado ${x.estado || '—'} · última visita ${x.ultimaVisita ? fmt(x.ultimaVisita) : 'sin registrar'}${x.direccion ? ' · ' + x.direccion : ''}`, x.url, 'Notion'));
+    locales.slice(0, 60).forEach((x) => add('locales', x, `${x.nombre} · estado ${x.estado || '—'} · última visita ${(() => { const u = [x.ultimaVisita, ultimoInforme[x.id]].filter(Boolean).sort().pop(); return u ? fmt(u) : 'sin registrar'; })()}${x.direccion ? ' · ' + x.direccion : ''}`, x.url, 'Notion'));
   }
   if (/document|procedim|manual|archivo|busca|protocolo|plantilla|informe/.test(q)) {
     section('Documentos (OneDrive/SharePoint, solo lectura)');

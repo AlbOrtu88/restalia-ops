@@ -13,12 +13,13 @@ import { geoStatus, geocodeLocales } from './geo.js';
 import { vaultGet } from './util.js';
 import * as factorial from './factorial.js';
 import * as contactos from './contactos.js';
+import * as informes from './informes.js';
 import * as gastroranking from './gastroranking.js';
 import * as sysaid from './sysaid.js';
 import * as sysaidNotion from './sysaid-notion.js';
 import * as iflares from './iflares.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.13.0';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -143,6 +144,11 @@ async function api(req, env, url) {
   if (p === '/contactos' && m === 'POST') return contactos.save(env, await req.json().catch(() => ({})), session);
   const cm = p.match(/^\/contactos\/(ct-[\w-]{6,40})$/);
   if (cm && m === 'DELETE') return contactos.remove(env, cm[1], session);
+
+  // Informes de visita (UDO): solo en D1, nunca en Notion ni en el repositorio. Alimentan la «Última visita» del local.
+  if (p === '/informes' && m === 'POST') return informes.save(env, await req.json().catch(() => ({})), session);
+  const im = p.match(/^\/informes\/(iv-[\w-]{6,40})$/);
+  if (im && m === 'DELETE') return informes.remove(env, im[1], session);
 
   if (p === '/approvals/execute' && m === 'POST') return json(await execute(env, await req.json(), session));
   if (p === '/ai/chat' && m === 'POST') return json(await chat(env, await req.json(), session));

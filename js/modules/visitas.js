@@ -4,10 +4,12 @@ import { esc, matches, fmtDateFull, fmtDateTime, fmtDate, relDay, isoLocal, isoD
 import { putMedia, hydrateMedia } from '../core/media.js';
 import { backendConfigured } from '../adapters/backend.js';
 import { iflaresButton, tipoVisita } from '../core/iflares.js';
+import { informeBadge, bindInformes } from '../core/informes.js';
 
 const RESULTADOS = ['Satisfactoria', 'Con incidencias', 'Crítica'];
 const MOTIVOS = ['Visita rutinaria', 'Visita sin aviso', 'Seguimiento de incidencia', 'Visita de calidad', 'Preparación de auditoría', 'Visita de apertura', 'Otro'];
 const st = { q: '', res: '' };
+const INF = 'informes';
 const resColor = { Satisfactoria: 'green', 'Con incidencias': 'amber', 'Crítica': 'red' };
 
 // Alta en Notion de una visita o incidencia creada en la app. Siempre pasa por Aprobaciones (nunca se escribe sin aprobar).
@@ -107,22 +109,28 @@ function openForm(localId = '') {
 
 function list(view) {
   const paint = () => {
-    const items = store.all('visitas').filter((v) => (!st.res || v.resultado === st.res) && matches({ ...v, local: store.localName(v.localId) }, st.q, ['local', 'motivo', 'objetivo', 'observaciones', 'responsable'])).sort((a, b) => toDate(b.fecha) - toDate(a.fecha));
+    const visitas = st.res === INF ? [] : store.all('visitas').filter((v) => (!st.res || v.resultado === st.res) && matches({ ...v, local: store.localName(v.localId) }, st.q, ['local', 'motivo', 'objetivo', 'observaciones', 'responsable']));
+    // Informes de visita (UDO, privados en el backend): salen junto a las visitas con «Todas» o con el filtro «Informes».
+    const informes = st.res && st.res !== INF ? [] : store.all('informesVisita').filter((x) => matches({ ...x, local: store.localName(x.localId), texto: [x.conclusion, ...(x.acciones || []), ...(x.mejoras || [])].join(' ') }, st.q, ['local', 'localNombre', 'texto']));
+    const items = [...visitas.map((v) => ({ v, t: toDate(v.fecha) })), ...informes.map((x) => ({ x, t: toDate(`${x.fecha}T12:00:00`) }))].sort((a, b) => b.t - a.t);
     view.querySelector('#v-body').innerHTML = `<div class="card table-wrap"><table class="tbl mobile-list"><thead><tr><th>Local</th><th>Fecha</th><th>Motivo</th><th>Resultado</th><th>Acciones</th><th>Seguimiento</th></tr></thead><tbody>
-      ${items.map((v) => `<tr data-href="#/visitas/${v.id}"><td class="primary">${esc(store.localName(v.localId))} ${demoBadge(v)}</td><td>${fmtDateTime(v.fecha)}</td><td>${esc(v.motivo)}</td><td>${badge(v.resultado, resColor[v.resultado])}</td><td class="hide-m">${v.acciones.length || '—'}</td><td class="hide-m">${v.seguimiento ? relDay(v.seguimiento) : '—'}</td></tr>`).join('')}
+      ${items.map(({ v, x }) => (x
+        ? `<tr data-informe="${esc(x.id)}" style="cursor:pointer"><td class="primary">${esc(store.localName(x.localId))}${x.destacado ? ' ★' : ''}</td><td>${fmtDateFull(`${x.fecha}T12:00:00`)}</td><td>Informe de visita</td><td>${informeBadge(x)}</td><td class="hide-m">${x.acciones?.length || '—'}</td><td class="hide-m">${(x.seguimiento || []).length ? `${x.seguimiento.length} puntos` : '—'}</td></tr>`
+        : `<tr data-href="#/visitas/${v.id}"><td class="primary">${esc(store.localName(v.localId))} ${demoBadge(v)}</td><td>${fmtDateTime(v.fecha)}</td><td>${esc(v.motivo)}</td><td>${badge(v.resultado, resColor[v.resultado])}</td><td class="hide-m">${v.acciones.length || '—'}</td><td class="hide-m">${v.seguimiento ? relDay(v.seguimiento) : '—'}</td></tr>`)).join('')}
       </tbody></table>${items.length ? '' : empty('No hay visitas con estos filtros', 'pin')}</div>`;
   };
   view.innerHTML = `
-    ${pageHead('Visitas', 'Registra lo que ves en cada local y genera el informe en un toque.', `<button class="btn primary" data-new>${icon('plus', 'sm')}Nueva visita</button>`)}
+    ${pageHead('Visitas', 'Registra lo que ves en cada local y genera el informe en un toque.', `<button class="btn" data-informe-add>${icon('doc', 'sm')}Añadir informe</button><button class="btn primary" data-new>${icon('plus', 'sm')}Nueva visita</button>`)}
     <div class="toolbar">
       <div class="search">${icon('search', 'sm')}<input id="v-q" type="search" placeholder="Buscar visitas" value="${esc(st.q)}"></div>
-      <div class="chips">${['', ...RESULTADOS].map((r) => `<button class="chip ${st.res === r ? 'on' : ''}" data-res="${r}">${r || 'Todas'}</button>`).join('')}</div>
+      <div class="chips">${['', ...RESULTADOS, INF].map((r) => `<button class="chip ${st.res === r ? 'on' : ''}" data-res="${r}">${r === INF ? 'Informes' : r || 'Todas'}</button>`).join('')}</div>
     </div>
     <div id="v-body"></div>`;
   paint();
   view.querySelector('#v-q').addEventListener('input', debounce((e) => { st.q = e.target.value; paint(); }, 150));
   on(view, 'click', '[data-res]', (e, b) => { st.res = b.dataset.res; view.querySelectorAll('[data-res]').forEach((x) => x.classList.toggle('on', x === b)); paint(); });
   on(view, 'click', '[data-new]', () => openForm());
+  bindInformes(view, () => '', paint);
 }
 
 function report(view, id) {
