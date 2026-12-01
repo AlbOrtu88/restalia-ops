@@ -24,14 +24,15 @@ import aprobaciones from './modules/aprobaciones.js';
 import factorial from './modules/factorial.js';
 import gastroranking from './modules/gastroranking.js';
 import sysaid from './modules/sysaid.js';
+import iflares from './modules/iflares.js';
 import configuracion from './modules/configuracion.js';
 
-const MODULES = [inicio, asistente, agenda, tareas, locales, contactos, visitas, auditorias, incidencias, proyectos, documentacion, comunicaciones, informes, automatizaciones, aprobaciones, factorial, gastroranking, sysaid, configuracion];
+const MODULES = [inicio, asistente, agenda, tareas, locales, contactos, visitas, auditorias, incidencias, proyectos, documentacion, comunicaciones, informes, automatizaciones, aprobaciones, factorial, gastroranking, sysaid, iflares, configuracion];
 const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 const GROUPS = [
   { label: null, ids: ['inicio', 'asistente'] },
   { label: 'nav.trabajo', ids: ['agenda', 'tareas', 'factorial', 'aprobaciones'] },
-  { label: 'nav.operaciones', ids: ['locales', 'contactos', 'visitas', 'auditorias', 'incidencias', 'sysaid', 'proyectos'] },
+  { label: 'nav.operaciones', ids: ['locales', 'contactos', 'visitas', 'auditorias', 'incidencias', 'sysaid', 'iflares', 'proyectos'] },
   { label: 'nav.informacion', ids: ['documentacion', 'comunicaciones', 'informes', 'gastroranking'] },
   { label: 'nav.sistema', ids: ['automatizaciones', 'configuracion'] },
 ];

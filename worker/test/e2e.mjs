@@ -159,6 +159,33 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   await req('/api/gastroranking/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected === false, 'Gastroranking: desconectar borra el token');
 }
 
+// 6e. iFlares (solo lectura del informe de PAC con el usuario de Alberto)
+{
+  let j3 = await (await req('/api/iflares/status', { cookie })).json(); ok(j3.connected === false, 'iFlares: sin conectar al principio');
+  let r3 = await req('/api/iflares/pacs', { cookie }); ok(r3.status === 409, 'iFlares: leer sin conexión → 409');
+  r3 = await req('/api/iflares/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'mala' } }); ok(r3.status === 401, 'iFlares: contraseña incorrecta → 401');
+  r3 = await req('/api/iflares/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia' } }); ok(r3.status === 200, 'iFlares: conectar sin recordar contraseña');
+  j3 = await (await req('/api/iflares/status', { cookie })).json(); ok(j3.connected && j3.user === 'alberto' && j3.reconnect === false && !JSON.stringify(j3).includes('IFT-'), 'iFlares: conectado sin exponer el token');
+  j3 = await (await req('/api/iflares/pacs', { cookie })).json();
+  ok(j3.items?.length === 3 && !j3.items.some((x) => x.codigo === '9999'), 'iFlares: solo auditorías de la cartera de Alberto');
+  ok(j3.items[0].codigo === 'TGB0001' || j3.items[0].fecha >= j3.items[1].fecha, 'iFlares: la más reciente primero');
+  const p322 = j3.items.find((x) => x.id === '900001');
+  ok(p322?.estado === 'Lanzado' && p322.pacId === '14290' && p322.tareas === 66 && p322.completadas === 16 && p322.pacLimite?.startsWith('2026-12-16') && p322.vencido === false && p322.fecha === '2026-10-15T11:06:32', 'iFlares: PAC en campos planos');
+  ok(j3.items.find((x) => x.id === '900003')?.vencido === true && j3.items.find((x) => x.id === '900002')?.estado === 'Sin PAC', 'iFlares: PAC vencido y auditoría sin PAC');
+  r3 = await req('/api/iflares/pacs?year=1999', { cookie }); ok(r3.status === 400, 'iFlares: año manipulado → 400');
+  await fetch(M + '/__iflares-expire');
+  r3 = await req('/api/iflares/pacs', { cookie }); ok(r3.status === 409, 'iFlares: sesión caducada sin contraseña → 409 y desconecta');
+  r3 = await req('/api/iflares/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia', remember: true } }); ok(r3.status === 200, 'iFlares: conectar con reconexión automática');
+  await fetch(M + '/__iflares-expire');
+  j3 = await (await req('/api/iflares/pacs', { cookie })).json(); ok(j3.items?.length === 3, 'iFlares: sesión caducada → vuelve a entrar sola');
+  const icalls = await (await fetch(M + '/__iflares')).json();
+  ok(icalls.every((c) => c.startsWith('GET report/pacs?') || c === 'PUT usuario/alberto/validate'), 'iFlares: solo el login y lecturas del informe llegan al servidor');
+  ok(icalls.some((c) => c.includes('codigoProceso=4a9cdd86-bb51-4c23-9f44-4e076bd4988b,') && c.includes('idLocal=2147') && c.includes('desde=2026-01-01')), 'iFlares: parámetros fijos como la web');
+  const au3 = await (await req('/api/audit', { cookie })).json(); ok(au3.items.some((a) => a.action === 'iflares.reconnect') && !JSON.stringify(au3).includes('clave-ficticia'), 'iFlares: auditado sin la contraseña');
+  j3 = await (await fetch(B + '/api/health')).json(); ok(j3.iflares === true, 'health: iFlares conectado');
+  await req('/api/iflares/disconnect', { method: 'POST', cookie, body: {} }); j3 = await (await req('/api/iflares/status', { cookie })).json(); ok(j3.connected === false, 'iFlares: desconectar borra sesión y contraseña');
+}
+
 // 6d. SysAid (solo lectura de los tickets abiertos con la sesión de Alberto)
 {
   let j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: sin conectar al principio');

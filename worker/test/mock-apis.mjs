@@ -39,6 +39,30 @@ const creadas = [];
 
 function jwt(payload) { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'none' })}.${b(payload)}.x`; }
 
+// iFlares simulado (API Symfony con token Bearer; datos ficticios). Columnas como el informe real de PAC.
+const iflaresCalls = [];
+let iflaresTok = 1;
+const IFL_COLS = ['ID', 'Creado', 'Codigo', 'Restaurante', 'Región', 'Zona', 'País', 'Marca', 'Familia', 'Proceso', 'ID PAC', 'Estado PAC', 'PAC creado', 'PAC lanzado', 'PAC limite', 'PAC vencido', 'Aprobacion solicitada', 'Aprobado', 'Cerrado', 'Tareas posibles', 'Tareas completadas', 'Tareas vencidas', 'Puntuacion PAC'];
+const ifila = (v) => v.map((valor) => ({ valor }));
+function iflares(req, res, body, sub) {
+  const send = (st, out) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out)); };
+  iflaresCalls.push(`${req.method} ${sub}${req.url.includes('?') ? '?' + req.url.split('?')[1] : ''}`);
+  if (req.method === 'PUT' && sub === 'usuario/alberto/validate') {
+    const b = JSON.parse(body || '{}');
+    if (b.password !== 'clave-ficticia') return send(200, { result: 'error', messages: ['Usuario o contraseña incorrectos'] });
+    return send(200, { result: 'success', data: { token: `IFT-${iflaresTok}`, ultimologin: '2026-11-30' } });
+  }
+  if (req.method !== 'GET') return send(500, { result: 'error', messages: ['ESCRITURA EN IFLARES DETECTADA'] });
+  if (req.headers.authorization !== `Bearer IFT-${iflaresTok}`) return send(403, { result: 'error', messages: ['Token caducado'] });
+  if (sub === 'report/pacs') return send(200, { result: 'success', data: { columnas: IFL_COLS.map((etiqueta) => ({ etiqueta })), escala: { unidad: '' }, hasHeaderRow: true, filas: [
+    ifila([900001, '2026-10-15 11:06:32', '0322', '100M LOCAL FICTICIO (AVILA)', 'X', 'Centro', 'ESPAÑA', '100M', 'AUDITORÍAS', 'AUDITORÍA COMPLETA 2026 (NUEVA)', 14290, 'Lanzado', '2026-10-16 13:34:08', '2026-10-16 13:39:40', '2026-12-16 00:00:00', 0, null, null, null, 66, 16, 0, 0.503125]),
+    ifila([900002, '2026-02-10 16:50:35', '0322', '100M LOCAL FICTICIO (AVILA)', 'X', 'Centro', 'ESPAÑA', '100M', 'AUDITORÍAS', 'AUDITORÍA 100M 2026', null, 'Sin PAC', null, null, null, null, null, null, null, null, null, null, null]),
+    ifila([900003, '2026-09-01 10:00:00', 'TGB0001', 'TGB LOCAL FICTICIO', 'X', 'Centro', 'ESPAÑA', 'TGB', 'AUDITORÍAS', 'AUDITORÍA COMPLETA 2026 (NUEVA)', 14000, 'Cerrado', '2026-09-02 10:00:00', '2026-09-02 10:05:00', '2026-10-30 00:00:00', 1, null, '2026-10-01 09:00:00', '2026-10-02 09:00:00', 40, 0, 3, 0]),
+    ifila([900004, '2026-11-01 10:00:00', '9999', 'LOCAL DE OTRO ASESOR FICTICIO', 'X', 'Centro', 'ESPAÑA', '100M', 'AUDITORÍAS', 'AUDITORÍA COMPLETA 2026 (NUEVA)', null, 'Sin PAC', null, null, null, null, null, null, null, null, null, null, null]),
+  ] } });
+  return send(404, { result: 'error', messages: ['No encontrado'] });
+}
+
 // Factorial: metadatos OAuth, registro dinámico de clientes, token y servidor MCP (JSON-RPC, respuestas JSON y SSE).
 export const factorialCalls = [];
 // Gastroranking simulado (API Django con token; datos ficticios).
@@ -187,6 +211,9 @@ http.createServer((req, res) => {
     if (req.url.startsWith('/__sysaid-close/')) { sysaidCerrados.add(req.url.split('/').pop()); res.end('ok'); return; }
     if (req.url === '/__sysaid-expire') { sysaidSes++; res.end('ok'); return; }
     if (path.startsWith('/sysaid/api/v1/')) { sysaid(req, res, body, path.slice('/sysaid/api/v1/'.length)); return; }
+    if (req.url === '/__iflares') { res.end(JSON.stringify(iflaresCalls)); return; }
+    if (req.url === '/__iflares-expire') { iflaresTok++; res.end('ok'); return; }
+    if (path.startsWith('/iflares/')) { iflares(req, res, body, path.slice('/iflares/'.length)); return; }
     if (req.url === '/__gastro') { res.end(JSON.stringify(gastroCalls)); return; }
     if (path.startsWith('/gastro/backend/api/v1/')) { gastro(req, res, body, path.slice('/gastro/backend/api/v1/'.length)); return; }
     if (req.url === '/__factorial') { res.end(JSON.stringify(factorialCalls)); return; }
