@@ -145,6 +145,9 @@ export function pacsDe(l, items = []) {
 /** ¿El PAC sigue abierto? («Lanzado» o pendiente de aprobación; no «Cerrado» ni «Sin PAC»). */
 export const pacAbierto = (x) => !!x?.pacId && !/cerrado|sin pac/i.test(x.estado || '');
 
+/** PAC cerrado con tareas sin completar (lo que Alberto llama «tareas vencidas» en Inicio). */
+export const pacIncompleto = (x) => !!x?.pacId && /cerrado/i.test(x.estado || '') && x.tareas != null && (x.completadas ?? 0) < x.tareas;
+
 const fechaCorta = (s) => (s ? new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '');
 
 /** Fila de una auditoría y su PAC. Al tocarla abre el local en iFlares. */

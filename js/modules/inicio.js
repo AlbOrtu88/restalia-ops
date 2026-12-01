@@ -5,6 +5,7 @@ import { today, kpis, briefing } from '../core/insights.js';
 import { bars, spark } from '../core/charts.js';
 import { backendConfigured } from '../adapters/backend.js';
 import { saStatus, saTickets } from '../core/sysaid.js';
+import { fillInicio as fillIflares } from './iflares.js';
 
 /** Con SysAid conectado, la pastilla y el cuadro «Incidencias abiertas» cuentan tus tickets abiertos de SysAid. */
 async function fillSysaid(view) {
@@ -108,10 +109,10 @@ export default {
       <div class="grid g6" style="margin-top:16px">
         ${kpi({ label: 'Locales gestionados', value: k.locales, ic: 'store', href: '#/locales', foot: red.locales.length ? `${red.zonas.length} ${red.zonas.length === 1 ? 'zona' : 'zonas'} · ${red.marcas} marcas` : `${store.all('locales').filter((l) => l.estado === 'Abierto').length} abiertos` })}
         ${kpi({ label: 'Visitas · 30 días', value: k.visitas30, ic: 'pin', href: '#/visitas', foot: spark(vis, { w: 90, h: 22, color: 'var(--green)' }) })}
-        ${kpi({ label: 'Auditorías pendientes', value: k.audPend, ic: 'audit', href: '#/auditorias', foot: 'programadas' })}
+        ${kpi({ label: 'Auditorías pendientes', value: k.audPend, ic: 'audit', href: '#/auditorias', foot: 'programadas' }).replace('<div class="card kpi', '<div data-if-aud class="card kpi')}
         ${kpi({ label: 'Incidencias abiertas', value: k.incAbiertas, ic: 'alert', href: '#/incidencias', foot: k.incCriticas ? `<span class="down">${k.incCriticas} críticas</span>` : 'ninguna crítica' }).replace('<div class="card kpi', '<div data-sa-kpi class="card kpi')}
-        ${kpi({ label: 'Acciones pendientes', value: k.accPend, ic: 'checksq', href: '#/tareas', foot: 'tareas sin cerrar' })}
-        ${kpi({ label: 'Tareas vencidas', value: k.vencidas, ic: 'clock', href: '#/tareas', foot: k.vencidas ? '<span class="down">requieren atención</span>' : 'al día' })}
+        ${kpi({ label: 'Acciones pendientes', value: k.accPend, ic: 'checksq', href: '#/tareas', foot: 'tareas sin cerrar' }).replace('<div class="card kpi', '<div data-if-acc class="card kpi')}
+        ${kpi({ label: 'Tareas vencidas', value: k.vencidas, ic: 'clock', href: '#/tareas', foot: k.vencidas ? '<span class="down">requieren atención</span>' : 'al día' }).replace('<div class="card kpi', '<div data-if-venc class="card kpi')}
       </div>
 
       ${red.locales.length ? red.html : ''}
@@ -155,5 +156,6 @@ export default {
         <div class="card"><div class="card-h"><h3>Incidencias abiertas por semana</h3><span class="xs subtle">Últimas 8 semanas</span></div><div class="card-b">${bars(inc.map((v, i) => ({ label: i === 7 ? 'Esta' : `S-${7 - i}`, value: v, tip: `${v} incidencias nuevas` })), { color: 'var(--red)', highlightLast: true, height: 160 })}</div></div>
       </div>`;
     fillSysaid(view);
+    fillIflares(view);
   },
 };
