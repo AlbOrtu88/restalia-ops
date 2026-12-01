@@ -160,6 +160,14 @@ Con un ordenador con `wrangler` también vale: `cd worker && npx wrangler deploy
 - Si Gastroranking invalida el token, el Worker lo borra y la app pide volver a conectar. «Desconectar» lo borra también.
 - Enlaces directos al panel clásico (`restalia.gastroranking.pro`; el nuevo `restalia-new` no va bien): zona de Alberto `…/global/home/13539-N`; cada local `…/global/home/<id>-C`. El emparejado local de la app ↔ local de Gastroranking se hace solo por nombre y, si no, a mano en la pantalla de Gastroranking (se guarda en el dispositivo).
 - Variable opcional `GASTRORANKING_API` para apuntar a otra dirección (las pruebas usan un simulador).
+
+### SysAid (tickets del Call Center; solo lectura)
+
+- Restalia usa el portal clásico de autoservicio de SysAid (`gruporestalia.sysaidit.com/servicePortal`). Ese portal pide los tickets a la API REST clásica de SysAid (`/api/v1/…`) con la sesión del propio usuario, sin permisos de administrador. La API nueva («Spaces», developers.sysaid.com) sí exige administrador y no se usa.
+- En la app: **Más → SysAid → Conectar** con tu usuario de SysAid. El Worker hace `POST /api/v1/login` y guarda la cookie de sesión cifrada en D1 (vault `sysaid`). Si marcas «Reconectar sola», guarda también la contraseña **cifrada** para volver a entrar cuando SysAid caduque la sesión; si no, la app pide reconectar. «Desconectar» borra ambas.
+- `GET /api/sysaid/tickets` devuelve tus tickets abiertos (vista «Service Catalog Active Requests», la de «My Activities») con campos fijos: número, título (= local), tipo, estado, prioridad, urgencia y fechas. **Sin descripciones ni notas** (llevan texto de clientes) y sin escrituras: responder («Agregar nota») se hace en SysAid desde el enlace de cada ticket (`/servicePortal/SRview/<id>`).
+- La app empareja cada ticket con su local porque el título es el nombre del local en iFlares (`js/core/iflares.js`). El cuadro «Incidencias abiertas» de la ficha del local muestra esos tickets.
+- Variable opcional `SYSAID_BASE` para apuntar a otra dirección (las pruebas usan un simulador).
 - Las reseñas pueden llevar nombres de clientes: no se copian a D1, a Notion ni al repositorio.
 
 ### Contactos privados (teléfonos de franquiciados)

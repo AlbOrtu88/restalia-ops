@@ -1,0 +1,116 @@
+// SysAid (tickets del Call Center de Grupo Restalia: quejas e incidencias de locales). SOLO LECTURA.
+// · Restalia usa el portal clásico de autoservicio (gruporestalia.sysaidit.com/servicePortal). Ese portal pide los
+//   tickets a la API REST clásica de SysAid (/api/v1/...) con la sesión del propio usuario, sin permisos de admin.
+//   Comprobado el 1-dic-2026 con la sesión de Alberto: GET /api/v1/sr?view=Service Catalog Active Requests&fields=…
+// · Alberto conecta desde la app con su usuario de SysAid: el backend hace POST /api/v1/login y guarda cifrada en D1
+//   la cookie de sesión (vault «sysaid»). Solo si él marca «reconectar sola», guarda también la contraseña cifrada
+//   para volver a entrar cuando SysAid caduque la sesión. Nada de eso llega al navegador.
+// · Solo se leen la lista y los contadores de SUS tickets abiertos, con parámetros fijos. Sin descripciones (llevan
+//   texto de clientes) y sin escrituras: responder («Agregar nota») se hace en SysAid.
+import { json, HttpError, now, vaultGet, vaultSet, vaultDel, audit, fetchRetry, Budget } from './util.js';
+
+const WEB_DEFAULT = 'https://gruporestalia.sysaidit.com';
+const base = (env) => (env.SYSAID_BASE || WEB_DEFAULT).replace(/\/+$/, '');
+const UA = { 'User-Agent': 'restalia-ops-worker', Accept: 'application/json' };
+
+/** Vista y campos que usa «My Activities» del portal (fijos: la app no puede pedir otra cosa). */
+const ACTIVE = {
+  view: 'Service Catalog Active Requests', limit: '100', status: '${list.active},0', sort: 'update_time', dir: 'desc',
+  staticFilterId: 'null', fields: 'id,sr_type,title,status,urgency,priority,insert_time,update_time',
+};
+const COUNTS = {
+  closed: ['sr/count', { view: 'Service Catalog Closed Requests', status: '${list.close}', sort: 'update_time', dir: 'desc', staticFilterId: 'null' }],
+  supervised: ['sr/count', { view: 'Service Catalog Supervised Requests', sort: 'update_time', dir: 'desc', supervisedRequests: 'Y', staticFilterId: 'null' }],
+  actions: ['action_item/count', { view: 'Service Catalog Pending Actions', sort: 'update_time', dir: 'desc', staticFilterId: 'null' }],
+};
+
+/** Cookies «nombre=valor» de las cabeceras Set-Cookie de una respuesta. */
+function cookiesFrom(r) {
+  const list = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie')].filter(Boolean);
+  return list.map((c) => String(c).split(';')[0].trim()).filter((c) => /^[^=\s]+=/.test(c));
+}
+
+async function login(env, username, password) {
+  const r = await fetchRetry(`${base(env)}/api/v1/login`, {
+    method: 'POST', redirect: 'manual', headers: { ...UA, 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: username, password }),
+  }, new Budget(3), { tries: 2 });
+  const cookies = cookiesFrom(r);
+  if (r.status === 401 || r.status === 403 || (r.status >= 400 && r.status < 500)) return { error: 'login' };
+  if (!r.ok || !cookies.length) return { error: `http ${r.status}` };
+  return { cookies };
+}
+
+export async function status(env) {
+  const v = await vaultGet(env, 'sysaid');
+  return json({ connected: !!v?.cookies?.length, since: v?.at || null, user: v?.user || null, reconnect: !!v?.pass, web: base(env) });
+}
+
+/** POST /api/sysaid/connect { username, password, remember } → entra en SysAid y guarda la sesión cifrada. */
+export async function connect(env, body, session) {
+  const username = String(body?.username || '').trim(), password = String(body?.password || '');
+  if (!username || !password || username.length > 150 || password.length > 200) throw new HttpError(400, 'Escribe tu usuario y contraseña de SysAid');
+  const res = await login(env, username, password);
+  if (res.error) {
+    await audit(env, 'sysaid.connect', { actor: session.user, result: 'error', detail: res.error });
+    if (res.error === 'login') throw new HttpError(401, 'SysAid no acepta ese usuario o contraseña', 'sysaid-login');
+    throw new HttpError(502, 'SysAid no responde ahora mismo. Prueba en unos minutos.', 'sysaid');
+  }
+  const remember = body?.remember === true;
+  await vaultSet(env, 'sysaid', { cookies: res.cookies, user: username, at: now(), ...(remember ? { pass: password } : {}) });
+  await audit(env, 'sysaid.connect', { actor: session.user, detail: remember ? 'sesión y contraseña cifradas (reconexión automática)' : 'sesión cifrada (sin contraseña)' });
+  return json({ ok: true });
+}
+
+/** GET a SysAid con la sesión guardada; si caducó y hay contraseña guardada, vuelve a entrar una vez. */
+async function sget(env, path, params, budget) {
+  let v = await vaultGet(env, 'sysaid');
+  if (!v?.cookies?.length) throw new HttpError(409, 'SysAid no está conectado', 'sysaid-auth');
+  const url = `${base(env)}/api/v1/${path}?${new URLSearchParams(params)}`;
+  for (let intento = 0; intento < 2; intento++) {
+    const r = await fetchRetry(url, { method: 'GET', redirect: 'manual', headers: { ...UA, Cookie: v.cookies.join('; ') } }, budget, { tries: 2 });
+    const caducada = r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400);
+    if (!caducada) {
+      if (!r.ok) throw new HttpError(502, `SysAid: error ${r.status} al leer los tickets`, 'sysaid');
+      const data = await r.json().catch(() => null);
+      if (data == null) throw new HttpError(502, 'SysAid ha devuelto una respuesta no válida', 'sysaid');
+      return data;
+    }
+    if (intento === 0 && v.pass) {
+      const res = await login(env, v.user, v.pass);
+      if (!res.error) { v = { ...v, cookies: res.cookies, at: now() }; await vaultSet(env, 'sysaid', v); await audit(env, 'sysaid.reconnect'); continue; }
+    }
+    await vaultDel(env, 'sysaid');
+    await audit(env, 'sysaid.expired', { result: 'error', detail: `${r.status} en ${path}` });
+    throw new HttpError(409, 'SysAid ha cerrado la sesión. Vuelve a conectar.', 'sysaid-auth');
+  }
+}
+
+/** Un ticket de la lista del portal → campos planos (sin descripción ni notas). */
+export function plano(sr) {
+  const info = Object.fromEntries((Array.isArray(sr?.info) ? sr.info : []).map((f) => [f.key, f]));
+  const cap = (k) => (info[k]?.valueCaption ?? '') || (info[k]?.value != null && typeof info[k].value !== 'object' ? String(info[k].value) : '');
+  const time = (k) => (Number.isFinite(Number(info[k]?.value)) && info[k]?.value ? new Date(Number(info[k].value)).toISOString() : null);
+  return {
+    id: String(sr?.id ?? ''), titulo: cap('title'), tipo: cap('sr_type'), estado: cap('status'),
+    prioridad: cap('priority'), urgencia: cap('urgency'), creado: time('insert_time'), actualizado: time('update_time'),
+  };
+}
+
+/** GET /api/sysaid/tickets → { items: [...], counts: { closed, supervised, actions } } (tickets abiertos de Alberto). */
+export async function tickets(env) {
+  const budget = new Budget(12);
+  const list = await sget(env, 'sr', ACTIVE, budget);
+  const items = (Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : []).map(plano).filter((t) => t.id);
+  const counts = {};
+  await Promise.all(Object.entries(COUNTS).map(async ([k, [path, params]]) => {
+    try { const d = await sget(env, path, params, budget); const n = Number(typeof d === 'object' && d ? d.count ?? d.total : d); counts[k] = Number.isFinite(n) ? n : null; }
+    catch (e) { if (e.code === 'sysaid-auth') throw e; counts[k] = null; }
+  }));
+  return json({ items, counts, at: now() }, 200, { 'Cache-Control': 'private, max-age=120' });
+}
+
+export async function disconnect(env, session) {
+  await vaultDel(env, 'sysaid');
+  await audit(env, 'sysaid.disconnect', { actor: session.user });
+  return json({ ok: true });
+}

@@ -59,6 +59,28 @@ function gastro(req, res, body, sub) {
   if (sub === 'reviews/') return send(200, { count: 1, next: null, results: [{ id: 1, stars: 5, text: 'Reseña FICTICIA', date: '2026-11-28', site: 'Google' }] });
   return send(404, { detail: 'Not found.' });
 }
+// SysAid simulado (API REST clásica con cookie de sesión; datos ficticios).
+const sysaidCalls = [];
+let sysaidSes = 1;
+const SR = (id, title, prio = 'Alta') => ({ id: String(id), canUpdate: true, info: [
+  { key: 'title', value: title, valueCaption: title }, { key: 'status', value: 2, valueCaption: 'Abierto' }, { key: 'priority', value: 3, valueCaption: prio },
+  { key: 'urgency', value: null, valueCaption: '' }, { key: 'sr_type', value: 1, valueCaption: 'Incidente' },
+  { key: 'insert_time', value: Date.UTC(2026, 10, 27, 9, 3), valueCaption: '27-11-2026 10:03:38' }, { key: 'update_time', value: Date.UTC(2026, 10, 30, 12, 56), valueCaption: '30-11-2026 13:56:54' }] });
+function sysaid(req, res, body, sub) {
+  const send = (st, out, h = {}) => { res.writeHead(st, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(out)); };
+  sysaidCalls.push(`${req.method} ${sub}`);
+  if (sub === 'login' && req.method === 'POST') {
+    const b = JSON.parse(body || '{}');
+    if (b.user_name !== 'alberto' || b.password !== 'clave-ficticia') return send(401, { status: '401', message: 'Invalid user name or password' });
+    return send(200, { user: { name: 'alberto' } }, { 'Set-Cookie': [`JSESSIONID=SES-${sysaidSes}; Path=/; Secure; HttpOnly`, 'SERVERID=srv1; Path=/'] });
+  }
+  if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN SYSAID DETECTADA' });
+  if (!(req.headers.cookie || '').includes(`JSESSIONID=SES-${sysaidSes}`)) return send(401, { status: '401', message: 'Session expired' });
+  if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')]);
+  if (sub === 'sr/count') return send(200, { count: 0 });
+  if (sub === 'action_item/count') return send(200, { count: 2 });
+  return send(404, { message: 'Not found' });
+}
 let fClients = 0;
 const F_TOOLS = [
   { name: 'clock_in', description: 'Ficha la entrada del empleado', inputSchema: { type: 'object', properties: {} } },
@@ -148,6 +170,9 @@ http.createServer((req, res) => {
     if (req.url === '/ics/calendar.ics') { res.writeHead(200, { 'Content-Type': 'text/calendar' }); res.end(icsText()); return; }
     if (req.url === '/__ics-cancel') { icsCancel = true; res.end('ok'); return; }
     const path = req.url.split('?')[0];
+    if (req.url === '/__sysaid') { res.end(JSON.stringify(sysaidCalls)); return; }
+    if (req.url === '/__sysaid-expire') { sysaidSes++; res.end('ok'); return; }
+    if (path.startsWith('/sysaid/api/v1/')) { sysaid(req, res, body, path.slice('/sysaid/api/v1/'.length)); return; }
     if (req.url === '/__gastro') { res.end(JSON.stringify(gastroCalls)); return; }
     if (path.startsWith('/gastro/backend/api/v1/')) { gastro(req, res, body, path.slice('/gastro/backend/api/v1/'.length)); return; }
     if (req.url === '/__factorial') { res.end(JSON.stringify(factorialCalls)); return; }

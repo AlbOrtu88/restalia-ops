@@ -5,7 +5,7 @@
 const { chromium, devices } = require('playwright');
 const OUT = process.argv[2] || null;
 const B = 'http://localhost:8787';
-const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'gastroranking', 'configuracion'];
+const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'gastroranking', 'sysaid', 'configuracion'];
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails++; };
 
@@ -60,6 +60,20 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     ok(/4,3/.test(kpiTxt) && /40 reseñas/.test(kpiTxt) && /\/global\/home\/501-C$/.test(await page.getAttribute('[data-gr-kpi]', 'href')), `${name}: cuadro grande de reputación con nota, reseñas y enlace`);
     ok(await page.locator('a[data-gr-link][href$="/global/home/501-C"]').count() === 1, `${name}: botón Gastroranking abre el local`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-gastroranking-local.png` });
+    // SysAid (mock): conectar, ver los tickets por local y el cuadro «Incidencias abiertas» de la ficha
+    await page.goto(`${B}/#/sysaid`); await page.waitForTimeout(500);
+    if (await page.locator('[data-connect]').count()) {
+      await page.fill('[data-connect] [name=username]', 'alberto'); await page.fill('[data-connect] [name=password]', 'clave-ficticia');
+      await page.click('[data-connect] button[type=submit]'); await page.waitForTimeout(900);
+    }
+    const saTxt = await page.locator('#view').innerText().catch(() => '');
+    ok(/Tickets abiertos/.test(saTxt) && /Local Prueba 1/.test(saTxt) && /Otros tickets/.test(saTxt) && /#900001/.test(saTxt), `${name}: SysAid conectado agrupa los tickets por local`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid.png` });
+    await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
+    const saKpi = await page.locator('[data-sa-kpi]').innerText().catch(() => '');
+    ok(/Incidencias abiertas\s*1\s*SysAid/.test(saKpi), `${name}: cuadro «Incidencias abiertas» con los tickets de SysAid del local`);
+    ok(await page.locator('[data-sa-list] a[href$="/servicePortal/SRview/900002"]').count() === 1, `${name}: el ticket del local abre su página en SysAid`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid-local.png`, fullPage: true });
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);
