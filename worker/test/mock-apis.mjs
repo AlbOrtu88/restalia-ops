@@ -81,7 +81,7 @@ function sysaid(req, res, body, sub) {
   }
   if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN SYSAID DETECTADA' });
   if (!(req.headers.cookie || '').includes(`JSESSIONID=SES-${sysaidSes}`)) return send(401, { status: '401', message: 'Session expired' });
-  if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')]);
+  if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'TCO LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')]);
   if (sub === 'sr/count') return send(200, { count: 0 });
   if (sub === 'action_item/count') return send(200, { count: 2 });
   return send(404, { message: 'Not found' });

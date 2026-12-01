@@ -16,14 +16,29 @@ export const saTicketUrl = (id) => `${SA_WEB}/servicePortal/SRview/${encodeURICo
 
 const clave = (t) => norm(t).replace(/[^a-z0-9ñ]+/g, ' ').trim();
 
-/** ¿Este ticket es de este local? Por el nombre de iFlares (el mismo que usa el Call Center) o el de la app. */
+// Marca al principio del título. El Call Center a veces pone otra marca del mismo local
+// («TCO CC VALLSUR (VALLADOLID)» es el 100M CC Vallsur, 1-dic-2026), así que se compara también sin ella.
+const MARCA = /^(100m blue|100 montaditos|100m|mls|cls|tgb|tco|blue)\s+/;
+const sinMarca = (t) => clave(t).replace(MARCA, '');
+const nombresDe = (l) => [iflaresNombre(l), l?.nombre].filter(Boolean).map(clave);
+
+/** ¿Este ticket es exactamente de este local? Por el nombre de iFlares (el mismo que usa el Call Center) o el de la app. */
 export function esDelLocal(t, l) {
   const tit = clave(t?.titulo);
   if (!tit || !l) return false;
-  const nombres = [iflaresNombre(l), l.nombre].filter(Boolean).map(clave);
-  return nombres.some((n) => n === tit || (n.length > 12 && (tit.startsWith(n) || n.startsWith(tit))));
+  return nombresDe(l).some((n) => n === tit || (n.length > 12 && (tit.startsWith(n) || n.startsWith(tit))));
 }
-export const ticketsDe = (l, items = []) => items.filter((t) => esDelLocal(t, l));
+
+/** Local de un ticket: por nombre exacto y, si no, sin la marca cuando solo un local de la cartera encaja. */
+export function localDeTicket(t, locs = []) {
+  const exacto = locs.find((l) => esDelLocal(t, l));
+  if (exacto) return exacto;
+  const resto = sinMarca(t?.titulo);
+  if (resto.length < 8) return null;
+  const cands = locs.filter((l) => nombresDe(l).some((n) => sinMarca(n) === resto));
+  return cands.length === 1 ? cands[0] : null;
+}
+export const ticketsDe = (l, items = [], locs = [l]) => items.filter((t) => localDeTicket(t, locs)?.id === l.id);
 
 // ---------- Lectura (caché en memoria 2 minutos) ----------
 let cache = null;

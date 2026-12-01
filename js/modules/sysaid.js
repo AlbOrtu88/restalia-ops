@@ -4,7 +4,7 @@ import { esc, fmtDate } from '../core/utils.js';
 import { icon, pageHead, empty, confirmSheet, toast, on, field } from '../core/ui.js';
 import * as store from '../core/store.js';
 import { request, backendConfigured } from '../adapters/backend.js';
-import { saStatus, saTickets, clearCache, ticketsDe, ticketRow, saPortalUrl, saMisTicketsUrl, esDelLocal } from '../core/sysaid.js';
+import { saStatus, saTickets, clearCache, ticketsDe, ticketRow, saPortalUrl, saMisTicketsUrl, localDeTicket } from '../core/sysaid.js';
 
 const misLocales = () => store.all('locales').filter((l) => !l.demo);
 
@@ -24,8 +24,8 @@ function connectCard() {
 
 function porLocal(items) {
   const locs = misLocales();
-  const grupos = locs.map((l) => ({ l, ts: ticketsDe(l, items) })).filter((g) => g.ts.length).sort((a, b) => b.ts.length - a.ts.length);
-  const otros = items.filter((t) => !locs.some((l) => esDelLocal(t, l)));
+  const grupos = locs.map((l) => ({ l, ts: ticketsDe(l, items, locs) })).filter((g) => g.ts.length).sort((a, b) => b.ts.length - a.ts.length);
+  const otros = items.filter((t) => !localDeTicket(t, locs));
   return `${grupos.map(({ l, ts }) => `<div class="card"><div class="card-h"><h3><a href="#/locales/${esc(l.id)}">${esc(l.nombre)}</a></h3><span class="badge">${ts.length}</span></div>
       <div class="list">${ts.map((t) => ticketRow(t, { showTitle: false })).join('')}</div></div>`).join('')}
     ${otros.length ? `<div class="card"><div class="card-h"><h3>Otros tickets</h3><span class="xs subtle">No coinciden con un local de tu cartera</span></div><div class="list">${otros.map((t) => ticketRow(t)).join('')}</div></div>` : ''}`;
@@ -91,7 +91,7 @@ export async function fillLocalTickets(listEl, l, kpiEl = null) {
       if (listEl) listEl.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">Conecta SysAid en <a href="#/sysaid">Más → SysAid</a> para ver aquí los tickets abiertos de este local.</p>`;
       return;
     }
-    const ts = ticketsDe(l, (await saTickets()).items || []);
+    const ts = ticketsDe(l, (await saTickets()).items || [], misLocales());
     const antiguo = ts.map((t) => t.creado).filter(Boolean).sort()[0];
     kpi(ts.length, ts.length ? `SysAid${antiguo ? ` · el más antiguo, ${fmtDate(antiguo)}` : ''}` : 'SysAid · sin tickets abiertos', '#/sysaid');
     if (listEl) listEl.innerHTML = ts.length ? `<div class="list">${ts.map((t) => ticketRow(t, { showTitle: false })).join('')}</div>` : `<p class="small subtle" style="padding:0 16px 14px">Sin tickets abiertos en SysAid para este local.</p>`;

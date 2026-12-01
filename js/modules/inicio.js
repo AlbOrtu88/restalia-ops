@@ -3,6 +3,28 @@ import { icon, badge, demoBadge, kpi, demoNotice, empty } from '../core/ui.js';
 import { esc, greeting, fmtDateLong, fmtTime, relTime, relDay, addDays, startOfDay, toDate } from '../core/utils.js';
 import { today, kpis, briefing } from '../core/insights.js';
 import { bars, spark } from '../core/charts.js';
+import { backendConfigured } from '../adapters/backend.js';
+import { saStatus, saTickets } from '../core/sysaid.js';
+
+/** Con SysAid conectado, la pastilla y el cuadro «Incidencias abiertas» cuentan tus tickets abiertos de SysAid. */
+async function fillSysaid(view) {
+  if (!backendConfigured()) return;
+  try {
+    if (!(await saStatus()).connected) return;
+    const items = (await saTickets()).items || [];
+    if (!view.isConnected) return;
+    const altas = items.filter((t) => /alta|urgente|cr[ií]tica/i.test(t.prioridad || '')).length;
+    const pill = view.querySelector('[data-sa-pill]');
+    if (pill) { pill.href = '#/sysaid'; pill.querySelector('[data-n]').innerHTML = pl(items.length, 'incidencia abierta', 'incidencias abiertas'); }
+    const k = view.querySelector('[data-sa-kpi]');
+    if (k) {
+      k.dataset.href = '#/sysaid';
+      k.querySelector('.k-value').textContent = items.length;
+      const foot = k.querySelector('.k-foot');
+      if (foot) foot.innerHTML = items.length ? `${altas ? `<span class="down">${altas} de prioridad alta</span>` : 'ninguna de prioridad alta'} · SysAid` : 'SysAid · sin tickets abiertos';
+    }
+  } catch { /* sin SysAid: se quedan las incidencias de la app */ }
+}
 
 const MOD_ICON = { incidencias: 'alert', visitas: 'pin', tareas: 'checksq', auditorias: 'audit', aprobaciones: 'approve', locales: 'store', documentacion: 'folder', comunicaciones: 'chat', automatizaciones: 'zap' };
 const MOD_COLOR = { incidencias: 'red', visitas: 'green', tareas: 'teal', auditorias: 'purple', aprobaciones: 'blue' };
@@ -76,7 +98,7 @@ export default {
           <a class="pill" href="#/agenda">${icon('users', 'sm')}${pl(d.reuniones.length, 'reunión', 'reuniones')}</a>
           <a class="pill" href="#/tareas">${icon('checksq', 'sm')}${pl(d.tareasHoy.length, 'tarea hoy', 'tareas hoy')}</a>
           <a class="pill" href="#/agenda">${icon('pin', 'sm')}${pl(d.visitas.length, 'visita', 'visitas')}</a>
-          <a class="pill" href="#/incidencias">${icon('alert', 'sm')}${pl(d.incAbiertas.length, 'incidencia abierta', 'incidencias abiertas')}</a>
+          <a class="pill" data-sa-pill href="#/incidencias">${icon('alert', 'sm')}<span data-n>${pl(d.incAbiertas.length, 'incidencia abierta', 'incidencias abiertas')}</span></a>
           <a class="pill" href="#/agenda">${icon('flag', 'sm')}${pl(d.seguimientos.length, 'seguimiento', 'seguimientos')}</a>
         </div>
       </div>
@@ -87,7 +109,7 @@ export default {
         ${kpi({ label: 'Locales gestionados', value: k.locales, ic: 'store', href: '#/locales', foot: red.locales.length ? `${red.zonas.length} ${red.zonas.length === 1 ? 'zona' : 'zonas'} · ${red.marcas} marcas` : `${store.all('locales').filter((l) => l.estado === 'Abierto').length} abiertos` })}
         ${kpi({ label: 'Visitas · 30 días', value: k.visitas30, ic: 'pin', href: '#/visitas', foot: spark(vis, { w: 90, h: 22, color: 'var(--green)' }) })}
         ${kpi({ label: 'Auditorías pendientes', value: k.audPend, ic: 'audit', href: '#/auditorias', foot: 'programadas' })}
-        ${kpi({ label: 'Incidencias abiertas', value: k.incAbiertas, ic: 'alert', href: '#/incidencias', foot: k.incCriticas ? `<span class="down">${k.incCriticas} críticas</span>` : 'ninguna crítica' })}
+        ${kpi({ label: 'Incidencias abiertas', value: k.incAbiertas, ic: 'alert', href: '#/incidencias', foot: k.incCriticas ? `<span class="down">${k.incCriticas} críticas</span>` : 'ninguna crítica' }).replace('<div class="card kpi', '<div data-sa-kpi class="card kpi')}
         ${kpi({ label: 'Acciones pendientes', value: k.accPend, ic: 'checksq', href: '#/tareas', foot: 'tareas sin cerrar' })}
         ${kpi({ label: 'Tareas vencidas', value: k.vencidas, ic: 'clock', href: '#/tareas', foot: k.vencidas ? '<span class="down">requieren atención</span>' : 'al día' })}
       </div>
@@ -132,5 +154,6 @@ export default {
         <div class="card"><div class="card-h"><h3>Visitas por semana</h3><span class="xs subtle">Últimas 8 semanas</span></div><div class="card-b">${bars(vis.map((v, i) => ({ label: i === 7 ? 'Esta' : `S-${7 - i}`, value: v, tip: `${v} visitas` })), { color: 'var(--green)', highlightLast: true, height: 160 })}</div></div>
         <div class="card"><div class="card-h"><h3>Incidencias abiertas por semana</h3><span class="xs subtle">Últimas 8 semanas</span></div><div class="card-b">${bars(inc.map((v, i) => ({ label: i === 7 ? 'Esta' : `S-${7 - i}`, value: v, tip: `${v} incidencias nuevas` })), { color: 'var(--red)', highlightLast: true, height: 160 })}</div></div>
       </div>`;
+    fillSysaid(view);
   },
 };
