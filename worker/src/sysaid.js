@@ -12,6 +12,13 @@ import { json, HttpError, now, vaultGet, vaultSet, vaultDel, audit, fetchRetry, 
 const WEB_DEFAULT = 'https://gruporestalia.sysaidit.com';
 const base = (env) => (env.SYSAID_BASE || WEB_DEFAULT).replace(/\/+$/, '');
 const UA = { 'User-Agent': 'restalia-ops-worker', Accept: 'application/json' };
+/** Cabeceras que manda el propio portal (mismo origen); algunas instalaciones de SysAid las exigen en la API. */
+const PORTAL = (env) => ({ Origin: base(env), Referer: `${base(env)}/servicePortal/`, 'X-Requested-With': 'XMLHttpRequest' });
+/** Resumen de una respuesta de error para el registro de auditoría (estado, tipo y comienzo del texto, sin datos enviados). */
+async function resumen(r) {
+  const t = (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+  return `http ${r.status} ${r.headers.get('content-type') || ''} ${t}`.trim();
+}
 
 /** Vista y campos que usa «My Activities» del portal (fijos: la app no puede pedir otra cosa). */
 const ACTIVE = {
@@ -32,11 +39,11 @@ function cookiesFrom(r) {
 
 async function login(env, username, password) {
   const r = await fetchRetry(`${base(env)}/api/v1/login`, {
-    method: 'POST', redirect: 'manual', headers: { ...UA, 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: username, password }),
+    method: 'POST', redirect: 'manual', headers: { ...UA, ...PORTAL(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: username, password }),
   }, new Budget(3), { tries: 2 });
   const cookies = cookiesFrom(r);
-  if (r.status === 401 || r.status === 403 || (r.status >= 400 && r.status < 500)) return { error: 'login' };
-  if (!r.ok || !cookies.length) return { error: `http ${r.status}` };
+  if (r.status === 401 || r.status === 403 || (r.status >= 400 && r.status < 500)) return { error: 'login', detail: await resumen(r) };
+  if (!r.ok || !cookies.length) return { error: 'http', detail: `${await resumen(r)}${r.ok ? ' (sin cookie de sesión)' : ''}` };
   return { cookies };
 }
 
@@ -51,7 +58,7 @@ export async function connect(env, body, session) {
   if (!username || !password || username.length > 150 || password.length > 200) throw new HttpError(400, 'Escribe tu usuario y contraseña de SysAid');
   const res = await login(env, username, password);
   if (res.error) {
-    await audit(env, 'sysaid.connect', { actor: session.user, result: 'error', detail: res.error });
+    await audit(env, 'sysaid.connect', { actor: session.user, result: 'error', detail: res.detail || res.error });
     if (res.error === 'login') throw new HttpError(401, 'SysAid no acepta ese usuario o contraseña', 'sysaid-login');
     throw new HttpError(502, 'SysAid no responde ahora mismo. Prueba en unos minutos.', 'sysaid');
   }
@@ -67,10 +74,10 @@ async function sget(env, path, params, budget) {
   if (!v?.cookies?.length) throw new HttpError(409, 'SysAid no está conectado', 'sysaid-auth');
   const url = `${base(env)}/api/v1/${path}?${new URLSearchParams(params)}`;
   for (let intento = 0; intento < 2; intento++) {
-    const r = await fetchRetry(url, { method: 'GET', redirect: 'manual', headers: { ...UA, Cookie: v.cookies.join('; ') } }, budget, { tries: 2 });
+    const r = await fetchRetry(url, { method: 'GET', redirect: 'manual', headers: { ...UA, ...PORTAL(env), Cookie: v.cookies.join('; ') } }, budget, { tries: 2 });
     const caducada = r.status === 401 || r.status === 403 || (r.status >= 300 && r.status < 400);
     if (!caducada) {
-      if (!r.ok) throw new HttpError(502, `SysAid: error ${r.status} al leer los tickets`, 'sysaid');
+      if (!r.ok) { await audit(env, 'sysaid.read', { result: 'error', detail: `${path}: ${await resumen(r)}` }); throw new HttpError(502, `SysAid: error ${r.status} al leer los tickets`, 'sysaid'); }
       const data = await r.json().catch(() => null);
       if (data == null) throw new HttpError(502, 'SysAid ha devuelto una respuesta no válida', 'sysaid');
       return data;
