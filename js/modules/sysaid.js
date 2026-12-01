@@ -104,25 +104,24 @@ async function notionCard(body) {
  */
 export async function fillLocalTickets(listEl, l, kpiEl = null) {
   if (!backendConfigured()) return;
-  const kpi = (v, f, href) => {
+  const kpi = (v, f) => {
     if (!kpiEl) return;
     if (v != null) kpiEl.querySelector('[data-v]').textContent = v;
     kpiEl.querySelector('[data-f]').textContent = f;
-    if (href) kpiEl.href = href;
   };
   try {
     const st = await saStatus();
     if (!st.connected) {
-      kpi(null, 'Conecta SysAid', '#/sysaid');
+      kpi(null, 'Conecta SysAid');
       if (listEl) listEl.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">Conecta SysAid en <a href="#/sysaid">Más → SysAid</a> para ver aquí los tickets abiertos de este local.</p>`;
       return;
     }
     const ts = ticketsDe(l, (await saTickets()).items || [], misLocales());
     const antiguo = ts.map((t) => t.creado).filter(Boolean).sort()[0];
-    kpi(ts.length, ts.length ? `SysAid${antiguo ? ` · el más antiguo, ${fmtDate(antiguo)}` : ''}` : 'SysAid · sin tickets abiertos', '#/sysaid');
+    kpi(ts.length, ts.length ? `SysAid${antiguo ? ` · el más antiguo, ${fmtDate(antiguo)}` : ''}` : 'SysAid · sin tickets abiertos');
     if (listEl) listEl.innerHTML = ts.length ? `<div class="list">${ts.map((t) => ticketRow(t, { showTitle: false })).join('')}</div>` : `<p class="small subtle" style="padding:0 16px 14px">Sin tickets abiertos en SysAid para este local.</p>`;
   } catch (e) {
-    kpi(null, 'SysAid no disponible', '#/sysaid');
+    kpi(null, 'SysAid no disponible');
     if (listEl) listEl.innerHTML = `<p class="small subtle" style="padding:0 16px 14px">${esc(e.message)}</p>`;
   }
 }

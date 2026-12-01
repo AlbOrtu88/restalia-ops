@@ -78,6 +78,8 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     await page.goto(`${B}/#/locales/${gloc}`); await page.waitForTimeout(900);
     const saKpi = await page.locator('[data-sa-kpi]').innerText().catch(() => '');
     ok(/Incidencias abiertas\s*1\s*SysAid/.test(saKpi), `${name}: cuadro «Incidencias abiertas» con los tickets de SysAid del local`);
+    await page.click('[data-sa-kpi]'); await page.waitForTimeout(500);
+    ok(page.url().endsWith(`#/locales/${gloc}`) && await page.locator('[data-sa-list]').isVisible(), `${name}: tocar «Incidencias abiertas» lleva a los tickets de ESTE local, no a la lista general`);
     await page.click('[data-sa-list] [data-sa-ticket="900002"]'); await page.waitForTimeout(700);
     const ficha = await page.locator('.sheet').innerText().catch(() => '');
     ok(/Queja FICTICIA/.test(ficha) && /UDO > RRSS > OPERATIVA/.test(ficha) && /Respuesta FICTICIA/.test(ficha) && await page.locator('.sheet a[href$="/servicePortal/SRview/900002"]').count() === 1, `${name}: al tocar un ticket se ve qué ha pasado, sus notas y el botón para responder en SysAid`);
@@ -94,6 +96,11 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     const ifTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/PAC abiertos\s*1/.test(ifTxt) && /100M LOCAL FICTICIO \(AVILA\)/.test(ifTxt) && /16\/66 tareas/.test(ifTxt) && !/OTRO ASESOR/.test(ifTxt), `${name}: iFlares conectado muestra los PAC abiertos de la cartera`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares.png`, fullPage: true });
+    await page.click('[data-if-pac]'); await page.waitForTimeout(500);
+    const pacTxt = await page.locator('.sheet').innerText().catch(() => '');
+    ok(/Estado del PAC/.test(pacTxt) && /Tareas completadas\s*16 de 66/.test(pacTxt) && await page.locator('.sheet a[href*="app.iflares.com"]').count() === 1, `${name}: al tocar una auditoría se ve su PAC dentro de la app`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').forEach((x) => x.remove()));
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);

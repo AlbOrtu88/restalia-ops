@@ -350,8 +350,8 @@ function detail(view, id) {
     resumen: `<div class="detail-grid"><div class="stack">
         ${pending ? `<div class="notice info">${icon('clock')}<div><b>Cambio pendiente de aprobación.</b> <a href="#/aprobaciones">Ver en Aprobaciones</a></div></div>` : ''}
         <div class="grid g2 keep2">
-          <a class="card kpi click" data-sa-kpi href="#/sysaid" style="color:inherit;text-decoration:none"><div class="k-label">Incidencias abiertas</div><div class="k-value" data-v>${inc.filter((i) => !['Resuelta', 'Cerrada'].includes(i.estado)).length}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando SysAid…' : 'En la app'}</div></a>
-          <a class="card kpi click" data-if-kpi href="#/iflares" style="color:inherit;text-decoration:none"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}" data-v>${lastScore ?? '—'}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando iFlares…' : 'En la app'}</div></a>
+          <a class="card kpi click" data-sa-kpi data-goto="[data-sa-list]" href="#/sysaid" style="color:inherit;text-decoration:none"><div class="k-label">Incidencias abiertas</div><div class="k-value" data-v>${inc.filter((i) => !['Resuelta', 'Cerrada'].includes(i.estado)).length}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando SysAid…' : 'En la app'}</div></a>
+          <a class="card kpi click" data-if-kpi data-goto="[data-if-list]" href="#/iflares" style="color:inherit;text-decoration:none"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}" data-v>${lastScore ?? '—'}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando iFlares…' : 'En la app'}</div></a>
           <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
           <a class="card kpi click" data-gr-kpi href="#/gastroranking" style="color:inherit;text-decoration:none"><div class="k-label">Reputación online</div><div class="k-value" data-v>—</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando…' : 'Gastroranking'}</div></a>
         </div>
@@ -404,6 +404,15 @@ function detail(view, id) {
     <div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="pane">${panes[st.tab] || panes.resumen}</div>`;
   if (!view._tb) { view._tb = 1; on(view, 'click', '[data-tab]', (e, b) => { st.tab = b.dataset.tab; detail(view, view._lid); }); on(view, 'click', '[data-propose]', () => { const cur = store.find('locales', view._lid); if (cur) proposeChange(cur, () => detail(view, view._lid)); }); on(view, 'click', '[data-schedule]', () => { const cur = store.find('locales', view._lid); if (cur) scheduleVisit(cur); });
+    // Los cuadros «Incidencias abiertas» y «Última auditoría» llevan a la lista de ESTE local, más abajo en la ficha.
+    on(view, 'click', '[data-goto]', (e, a) => {
+      const card = view.querySelector(a.dataset.goto)?.closest('.card');
+      if (!card) return;
+      e.preventDefault();
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.style.transition = 'box-shadow .3s'; card.style.boxShadow = '0 0 0 2px var(--accent, #2563eb)';
+      setTimeout(() => { card.style.boxShadow = ''; }, 1400);
+    });
     on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
     on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
