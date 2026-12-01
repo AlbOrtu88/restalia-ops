@@ -5,7 +5,7 @@
 const { chromium, devices } = require('playwright');
 const OUT = process.argv[2] || null;
 const B = 'http://localhost:8787';
-const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'gastroranking', 'sysaid', 'configuracion'];
+const ROUTES = ['inicio', 'locales', 'contactos', 'visitas', 'incidencias', 'aprobaciones', 'agenda', 'tareas', 'factorial', 'gastroranking', 'sysaid', 'iflares', 'configuracion'];
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails++; };
 
@@ -85,6 +85,15 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').forEach((x) => x.remove()));
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid-local.png`, fullPage: true });
+    // iFlares (mock): conectar y ver los PAC abiertos (solo lectura del informe de PAC)
+    await page.goto(`${B}/#/iflares`); await page.waitForTimeout(500);
+    if (await page.locator('[data-connect]').count()) {
+      await page.fill('[data-connect] [name=username]', 'alberto'); await page.fill('[data-connect] [name=password]', 'clave-ficticia');
+      await page.click('[data-connect] button[type=submit]'); await page.waitForTimeout(900);
+    }
+    const ifTxt = await page.locator('#view').innerText().catch(() => '');
+    ok(/PAC abiertos\s*1/.test(ifTxt) && /100M LOCAL FICTICIO \(AVILA\)/.test(ifTxt) && /16\/66 tareas/.test(ifTxt) && !/OTRO ASESOR/.test(ifTxt), `${name}: iFlares conectado muestra los PAC abiertos de la cartera`);
+    if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares.png`, fullPage: true });
     // Ficha de un local, mapa a pantalla completa y alta de visita → propuesta para Notion con el local como relación
     await page.goto(`${B}/#/locales`); await page.waitForTimeout(300);
     await page.click('button:has-text("Mapa")'); await page.waitForTimeout(400);

@@ -16,8 +16,9 @@ import * as contactos from './contactos.js';
 import * as gastroranking from './gastroranking.js';
 import * as sysaid from './sysaid.js';
 import * as sysaidNotion from './sysaid-notion.js';
+import * as iflares from './iflares.js';
 
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -46,6 +47,7 @@ async function api(req, env, url) {
       factorial: !!(await vaultGet(env, 'factorial').catch(() => null)),
       gastroranking: !!(await vaultGet(env, 'gastroranking').catch(() => null)),
       sysaid: !!(await vaultGet(env, 'sysaid').catch(() => null)),
+      iflares: !!(await vaultGet(env, 'iflares').catch(() => null)),
       configured: { notion: notionConfigured(env), entra: auth.entraConfigured(env), teams: !!env.TEAMS_TEAM_ID, outlookIcs: !!env.OUTLOOK_ICS_URL, notionWrites: env.NOTION_WRITES_ENABLED === 'true' },
     });
   }
@@ -129,6 +131,12 @@ async function api(req, env, url) {
   if (p === '/sysaid/notion' && m === 'GET') return json(await sysaidNotion.resumen(env));
   if (p === '/sysaid/notion' && m === 'POST') { sysaidNotion.requireActivo(env); return json(await sysaidNotion.sincronizar(env, { budget: new Budget(40), maxNuevos: 8, trigger: session.user })); }
   if (p === '/sysaid/disconnect' && m === 'POST') return sysaid.disconnect(env, session);
+
+  // iFlares (PAC y última auditoría): solo lectura del informe de PAC con el usuario de Alberto (decidido el 1-dic-2026).
+  if (p === '/iflares/status' && m === 'GET') return iflares.status(env);
+  if (p === '/iflares/connect' && m === 'POST') return iflares.connect(env, await req.json().catch(() => ({})), session);
+  if (p === '/iflares/pacs' && m === 'GET') return iflares.pacs(env, url);
+  if (p === '/iflares/disconnect' && m === 'POST') return iflares.disconnect(env, session);
 
   // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.
   if (p === '/contactos' && m === 'POST') return contactos.save(env, await req.json().catch(() => ({})), session);

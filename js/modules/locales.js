@@ -7,6 +7,7 @@ import { iflaresButton } from '../core/iflares.js';
 import { gastrorankingButton } from '../core/gastroranking.js';
 import { fillLocalCard } from './gastroranking.js';
 import { fillLocalTickets } from './sysaid.js';
+import { fillLocalPacs } from './iflares.js';
 import { sysaidButton } from '../core/sysaid.js';
 import { contactosDe, contactRow, contactForm } from './contactos.js';
 
@@ -350,7 +351,7 @@ function detail(view, id) {
         ${pending ? `<div class="notice info">${icon('clock')}<div><b>Cambio pendiente de aprobación.</b> <a href="#/aprobaciones">Ver en Aprobaciones</a></div></div>` : ''}
         <div class="grid g2 keep2">
           <a class="card kpi click" data-sa-kpi href="#/sysaid" style="color:inherit;text-decoration:none"><div class="k-label">Incidencias abiertas</div><div class="k-value" data-v>${inc.filter((i) => !['Resuelta', 'Cerrada'].includes(i.estado)).length}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando SysAid…' : 'En la app'}</div></a>
-          <div class="card kpi"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}">${lastScore ?? '—'}</div></div>
+          <a class="card kpi click" data-if-kpi href="#/iflares" style="color:inherit;text-decoration:none"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}" data-v>${lastScore ?? '—'}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando iFlares…' : 'En la app'}</div></a>
           <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
           <a class="card kpi click" data-gr-kpi href="#/gastroranking" style="color:inherit;text-decoration:none"><div class="k-label">Reputación online</div><div class="k-value" data-v>—</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando…' : 'Gastroranking'}</div></a>
         </div>
@@ -362,6 +363,7 @@ function detail(view, id) {
         <div class="card"><div class="card-h"><h3>Próximas citas</h3><button class="btn sm" data-schedule>${icon('calendar', 'sm')}Programar visita</button></div><div class="list">
           ${citas.map((e) => `<div class="li"><span class="li-icon blue">${icon('calendar', 'sm')}</span><div class="li-main"><div class="li-title">${esc(e.titulo)}</div><div class="li-sub">${e.allDay ? fmtDateFull(e.inicio) : fmtDateTime(e.inicio)}${e.ubicacion ? ` · ${esc(e.ubicacion)}` : ''}</div></div>${e.url ? `<a class="btn sm ghost" href="${esc(e.url)}" target="_blank" rel="noopener">${e.online ? 'Teams' : 'Abrir'}</a>` : ''}</div>`).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin citas en tu calendario para este local.</p>`}
         </div></div>
+        <div class="card"><div class="card-h"><h3>Auditorías y PAC</h3><a class="xs" href="#/iflares">Ver todos</a></div><div data-if-list><p class="small subtle" style="padding:0 16px 14px">Cargando…</p></div></div>
         <div class="card"><div class="card-h"><h3>Tickets en SysAid</h3><a class="xs" href="#/sysaid">Ver todos</a></div><div data-sa-list><p class="small subtle" style="padding:0 16px 14px">${backendConfigured() ? 'Cargando…' : 'Abre la app desde su dirección conectada para ver los tickets.'}</p></div></div>
         <div class="card"><div class="card-h"><h3>Reputación online</h3><span class="xs subtle">Gastroranking</span></div><div data-gr-card><p class="small subtle" style="padding:0 16px 14px">${backendConfigured() ? 'Cargando…' : 'Abre la app desde su dirección conectada para ver la nota.'}</p></div></div>
         <div class="card"><div class="card-h"><h3>Notas de Alberto</h3><span class="xs subtle">Solo en este dispositivo</span></div><div class="card-b stack">
@@ -407,6 +409,7 @@ function detail(view, id) {
   view._lid = id;
   fillLocalCard(view.querySelector('[data-gr-card]'), l, view.querySelector('[data-gr-kpi]'));
   fillLocalTickets(view.querySelector('[data-sa-list]'), l, view.querySelector('[data-sa-kpi]'));
+  fillLocalPacs(view.querySelector('[data-if-list]'), l, view.querySelector('[data-if-kpi]'));
   view.querySelector('#note-form')?.addEventListener('submit', (e) => {
     e.preventDefault(); const text = e.target.text.value.trim(); if (!text) return;
     store.update('locales', id, { notas: [{ text, at: new Date().toISOString() }, ...notes] }); toast('Nota añadida'); detail(view, id);

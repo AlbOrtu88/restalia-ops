@@ -1,10 +1,11 @@
 // Enlaces directos a iFlares (app.iflares.com), donde Restalia registra visitas, APPCC y auditorías.
-// iFlares no tiene API pública: la app NO lee ni escribe en iFlares. Solo abre la pantalla adecuada
-// en la web con la sesión que Alberto ya tenga iniciada.
+// iFlares no tiene API pública. La app nunca escribe en iFlares: los botones abren la pantalla adecuada en la web, y
+// las auditorías y PAC se leen a través del backend con el usuario de Alberto (worker/src/iflares.js, desde el 1-dic-2026).
 // Rutas comprobadas el 27-nov-2026 con la sesión de Alberto: «Chequeos» = /processes y cada local = /processes/<id>.
 // Si iFlares cambia las rutas o los locales asignados, basta tocar este archivo.
 import { norm, esc } from './utils.js';
 import { toast, icon } from './ui.js';
+import { request } from '../adapters/backend.js';
 
 export const IFLARES_BASE = 'https://app.iflares.com';
 
@@ -108,4 +109,58 @@ if (typeof document !== 'undefined') {
     try { navigator.clipboard?.writeText(nombre).catch(() => {}); } catch { /* sin portapapeles */ }
     toast(`Local copiado. ${pasos} → pega «${nombre}» en Local`);
   });
+}
+
+// ---------- PAC y auditorías (lectura a través del backend, con el usuario de iFlares de Alberto) ----------
+// El backend lee el informe de PAC de iFlares (auditorías del año y su plan de acción) y devuelve solo la cartera.
+
+/** Código Restalia de un local de la app tal como figura en iFlares (o null si no es de la cartera). */
+export function iflaresCodigo(l) {
+  const id = iflaresIdFor(l);
+  return IFLARES_LOCALES.find((x) => x[2] === id)?.[0] || null;
+}
+
+let pacsCache = null;
+export function ifPacs({ fresh = false } = {}) {
+  if (!fresh && pacsCache && Date.now() - pacsCache.at < 5 * 6e4) return pacsCache.p;
+  const p = request('/iflares/pacs', { system: 'iFlares', timeout: 30000 });
+  pacsCache = { at: Date.now(), p };
+  p.catch(() => { pacsCache = null; });
+  return p;
+}
+export const clearPacs = () => { pacsCache = null; };
+
+let ifStatusP = null;
+export function ifStatus(fresh = false) {
+  if (fresh || !ifStatusP) ifStatusP = request('/iflares/status', { system: 'iFlares' }).catch(() => ({ connected: false }));
+  return ifStatusP;
+}
+
+/** Auditorías (con su PAC) de un local, la más reciente primero. */
+export function pacsDe(l, items = []) {
+  const c = iflaresCodigo(l);
+  return c ? items.filter((x) => x.codigo === c) : [];
+}
+
+/** ¿El PAC sigue abierto? («Lanzado» o pendiente de aprobación; no «Cerrado» ni «Sin PAC»). */
+export const pacAbierto = (x) => !!x?.pacId && !/cerrado|sin pac/i.test(x.estado || '');
+
+const fechaCorta = (s) => (s ? new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '');
+
+/** Fila de una auditoría y su PAC. Al tocarla abre el local en iFlares. */
+export function pacRow(x, { titulo = null } = {}) {
+  const abierto = pacAbierto(x);
+  const color = abierto ? (x.vencido ? 'red' : 'amber') : x.pacId ? 'green' : 'blue';
+  const tareas = x.tareas != null ? `${x.completadas ?? 0}/${x.tareas} tareas` : '';
+  // Lo urgente primero (estado, tareas y plazo): en el iPhone la línea se corta por el final.
+  const sub = [
+    `PAC ${String(x.estado || 'Sin PAC').toLowerCase()}`,
+    tareas,
+    abierto && x.pacLimite && (x.vencido ? `venció el ${fechaCorta(x.pacLimite)}` : `vence el ${fechaCorta(x.pacLimite)}`),
+    `auditoría del ${fechaCorta(x.fecha)}`,
+  ].filter(Boolean).map(esc).join(' · ');
+  const id = IFLARES_LOCALES.find((r) => r[0] === x.codigo)?.[2];
+  const href = id ? `${IFLARES_BASE}/processes/${id}` : iflaresUrl('chequeos');
+  return `<a class="li" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">
+    <span class="li-icon ${color}">${icon('audit', 'sm')}</span><div class="li-main"><div class="li-title">${esc(titulo || x.proceso || 'Auditoría')}</div><div class="li-sub">${sub}</div></div>${icon('external', 'sm')}</a>`;
 }
