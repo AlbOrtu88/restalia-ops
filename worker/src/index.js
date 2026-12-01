@@ -14,8 +14,9 @@ import { vaultGet } from './util.js';
 import * as factorial from './factorial.js';
 import * as contactos from './contactos.js';
 import * as gastroranking from './gastroranking.js';
+import * as sysaid from './sysaid.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 
 async function loadCollection(env, collection, { limit = 200 } = {}) {
   const { results } = await env.DB.prepare('SELECT system, ref, data, updated_at, synced_at FROM records WHERE collection = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?').bind(collection, limit).all();
@@ -43,6 +44,7 @@ async function api(req, env, url) {
       calendar: !!env.OUTLOOK_ICS_URL && okFor('ics:'),
       factorial: !!(await vaultGet(env, 'factorial').catch(() => null)),
       gastroranking: !!(await vaultGet(env, 'gastroranking').catch(() => null)),
+      sysaid: !!(await vaultGet(env, 'sysaid').catch(() => null)),
       configured: { notion: notionConfigured(env), entra: auth.entraConfigured(env), teams: !!env.TEAMS_TEAM_ID, outlookIcs: !!env.OUTLOOK_ICS_URL, notionWrites: env.NOTION_WRITES_ENABLED === 'true' },
     });
   }
@@ -116,6 +118,12 @@ async function api(req, env, url) {
   if (p === '/gastroranking/connect' && m === 'POST') return gastroranking.connect(env, await req.json().catch(() => ({})), session);
   if (p === '/gastroranking/get' && m === 'GET') return gastroranking.get(env, url);
   if (p === '/gastroranking/disconnect' && m === 'POST') return gastroranking.disconnect(env, session);
+
+  // SysAid (tickets del Call Center): solo lectura de los tickets abiertos de Alberto, con su sesión de usuario.
+  if (p === '/sysaid/status' && m === 'GET') return sysaid.status(env);
+  if (p === '/sysaid/connect' && m === 'POST') return sysaid.connect(env, await req.json().catch(() => ({})), session);
+  if (p === '/sysaid/tickets' && m === 'GET') return sysaid.tickets(env);
+  if (p === '/sysaid/disconnect' && m === 'POST') return sysaid.disconnect(env, session);
 
   // Contactos privados (teléfonos de franquiciados): solo en D1, nunca en Notion ni en el repositorio.
   if (p === '/contactos' && m === 'POST') return contactos.save(env, await req.json().catch(() => ({})), session);

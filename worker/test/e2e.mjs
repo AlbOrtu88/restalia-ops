@@ -159,6 +159,29 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   await req('/api/gastroranking/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/gastroranking/status', { cookie })).json(); ok(j2.connected === false, 'Gastroranking: desconectar borra el token');
 }
 
+// 6d. SysAid (solo lectura de los tickets abiertos con la sesión de Alberto)
+{
+  let j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: sin conectar al principio');
+  let r2 = await req('/api/sysaid/tickets', { cookie }); ok(r2.status === 409, 'SysAid: leer sin conexión → 409');
+  r2 = await req('/api/sysaid/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'mala' } }); ok(r2.status === 401, 'SysAid: contraseña incorrecta → 401');
+  r2 = await req('/api/sysaid/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia' } }); ok(r2.status === 200, 'SysAid: conectar sin recordar contraseña');
+  j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected && j2.user === 'alberto' && j2.reconnect === false && !JSON.stringify(j2).includes('SES-'), 'SysAid: conectado sin exponer la sesión');
+  j2 = await (await req('/api/sysaid/tickets', { cookie })).json();
+  ok(j2.items?.length === 3 && j2.items[0].id === '900001' && j2.items[0].titulo === 'TGB CC PRUEBA FICTICIA (MADRID)' && j2.items[0].estado === 'Abierto' && j2.items[0].prioridad === 'Alta' && j2.items[0].creado?.startsWith('2026-11-27'), 'SysAid: tickets abiertos en campos planos');
+  ok(j2.counts?.actions === 2 && j2.counts?.closed === 0, 'SysAid: contadores del portal');
+  await fetch(M + '/__sysaid-expire');
+  r2 = await req('/api/sysaid/tickets', { cookie }); ok(r2.status === 409, 'SysAid: sesión caducada sin contraseña guardada → 409 y desconecta');
+  j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: la sesión caducada se borra');
+  r2 = await req('/api/sysaid/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia', remember: true } }); ok(r2.status === 200, 'SysAid: conectar con reconexión automática');
+  await fetch(M + '/__sysaid-expire');
+  j2 = await (await req('/api/sysaid/tickets', { cookie })).json(); ok(j2.items?.length === 3, 'SysAid: sesión caducada → vuelve a entrar sola');
+  j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected && j2.reconnect === true && !JSON.stringify(j2).includes('clave-ficticia'), 'SysAid: estado sin la contraseña');
+  const calls = await (await fetch(M + '/__sysaid')).json(); ok(calls.every((c) => c.startsWith('GET ') || c === 'POST login'), 'SysAid: solo GET (y el login) llegan al servidor');
+  const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'sysaid.reconnect') && !JSON.stringify(au).includes('clave-ficticia'), 'SysAid: auditado sin la contraseña');
+  j2 = await (await fetch(B + '/api/health')).json(); ok(j2.sysaid === true, 'health: SysAid conectado');
+  await req('/api/sysaid/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: desconectar borra sesión y contraseña');
+}
+
 // 6b. Contactos privados (datos ficticios): se guardan en D1 y llegan por /api/data; nunca se escriben en Notion.
 {
   const full = await (await req('/api/data?since=1970-01-01', { cookie })).json();
