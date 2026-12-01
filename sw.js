@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para abrirla sin conexión.
 // Solo cachea los archivos propios de la app. Nunca cachea llamadas al backend.
-const VERSION = 'restalia-v0.11.2';
+const VERSION = 'restalia-v0.12.0';
 const SHELL = [
   './',
   "./css/app.css",
@@ -20,6 +20,8 @@ const SHELL = [
   "./js/app.js",
   "./js/core/charts.js",
   "./js/core/contactos.js",
+  "./js/core/informes.js",
+  "./js/core/informe-parser.js",
   "./js/core/gastroranking.js",
   "./js/core/i18n.js",
   "./js/core/iflares.js",

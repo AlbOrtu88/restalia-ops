@@ -476,3 +476,12 @@ body.no-scroll{overflow:hidden}
 @media (max-width:720px){.sync-chip.k-ok span,.sync-chip.k-warn span{display:none}.sync-chip.k-ok,.sync-chip.k-warn{padding:0 9px}}
 @media (prefers-reduced-motion:reduce){.sync-chip.k-busy i{animation:none}}
 @media (max-width:720px){.grid.kpi4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Informes de visita (UDO) */
+.iv-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px;line-height:1.4}
+.iv-list li::marker{color:var(--text-3)}
+.iv-list.ok li::marker{color:var(--green)}
+.iv-list.warn li::marker{color:var(--amber)}
+.iv-grid{grid-template-columns:1fr 1fr}
+@media (max-width:720px){.iv-grid{grid-template-columns:1fr}}
+.iv-grid h4{margin:0 0 6px}

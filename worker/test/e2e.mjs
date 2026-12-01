@@ -250,6 +250,21 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'contacto.create') && !JSON.stringify(au).includes('600112233'), 'contactos: auditado sin el teléfono');
   r2 = await req(`/api/contactos/${c.item.id}`, { method: 'DELETE', cookie }); ok(r2.status === 200, 'contactos: eliminar');
   r2 = await fetch(B + '/api/contactos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); ok(r2.status === 401, 'contactos: sin sesión → 401');
+
+  // Informes de visita (UDO): privados en D1, llegan por /api/data y se actualizan (no duplican) por local + fecha.
+  const iv = { localId: loc, fecha: '2026-03-05', titulo: 'LOCAL PRUEBA', fortalezas: ['Servicio rápido'], mejoras: ['Jarras antiguas'], acciones: ['Sustituir jarras'], conclusion: 'Bien', seguimiento: [{ texto: 'Cajas retiradas', estado: 'Corregido' }, { texto: 'Material', estado: 'Inventado' }] };
+  r2 = await req('/api/informes', { method: 'POST', cookie, body: iv });
+  const ivr = await r2.json();
+  ok(r2.status === 200 && ivr.item.id.startsWith('iv-') && ivr.item.localNombre === 'Local Prueba 1' && ivr.item.seguimiento[1].estado === null && !ivr.actualizado, 'informes: alta con local y estado saneado');
+  r2 = await req('/api/informes', { method: 'POST', cookie, body: { ...iv, conclusion: 'Mejor' } });
+  const ivr2 = await r2.json();
+  ok(ivr2.actualizado && ivr2.item.id === ivr.item.id && ivr2.item.conclusion === 'Mejor', 'informes: mismo local y fecha → actualiza');
+  const d3 = await (await req('/api/data?since=1970-01-01', { cookie })).json();
+  ok(d3.records.filter((x) => x.collection === 'informesVisita' && x.ref === ivr.item.id).length === 1, 'informes: llega a la app por la sincronización, sin duplicar');
+  r2 = await req('/api/informes', { method: 'POST', cookie, body: { ...iv, fecha: '05/03/2026' } }); ok(r2.status === 400, 'informes: fecha no válida → 400');
+  r2 = await req('/api/informes', { method: 'POST', cookie, body: { ...iv, localId: 'no-existe' } }); ok(r2.status === 400, 'informes: local inexistente → 400');
+  r2 = await req(`/api/informes/${ivr.item.id}`, { method: 'DELETE', cookie }); ok(r2.status === 200, 'informes: eliminar');
+  r2 = await fetch(B + '/api/informes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); ok(r2.status === 401, 'informes: sin sesión → 401');
 }
 
 // 7. Seguridad

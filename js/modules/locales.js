@@ -1,3 +1,4 @@
+import { informeCard, informeRow, bindInformes } from '../core/informes.js';
 import * as store from '../core/store.js';
 import { icon, badge, demoBadge, empty, pageHead, seg, bindSeg, demoNotice, on, scoreCls, toast, openSheet, field, readForm } from '../core/ui.js';
 import { esc, matches, norm, fmtDate, fmtDateFull, fmtDateTime, relDay, isOverdue, toDate, debounce } from '../core/utils.js';
@@ -171,8 +172,8 @@ function list(view) {
   const responsables = uniq(all.map(resp));
   const conCodigo = all.some((l) => l.codigo);
   const openInc = (id) => store.all('incidencias').filter((i) => i.localId === id && !['Resuelta', 'Cerrada'].includes(i.estado)).length;
-  const lastVisit = (id) => store.all('visitas').filter((v) => v.localId === id).sort((a, b) => toDate(b.fecha) - toDate(a.fecha))[0];
-  const lastVisitDate = (l) => lastVisit(l.id)?.fecha || l.ultimaVisita || null;
+  // Última visita: visitas registradas, informes de visita (UDO) y la fecha de Notion; manda la más reciente.
+  const lastVisitDate = (l) => store.ultimaVisita(l.id)?.fecha || null;
   const lastAudit = (id) => store.all('auditorias').filter((a) => a.localId === id && a.puntuacion != null).sort((a, b) => toDate(b.fecha) - toDate(a.fecha))[0];
   const filtered = () => all.filter((l) => (!st.marca || l.marca === st.marca)
     && (!st.estado || (st.estado === SIN_ESTADO ? !l.estado : l.estado === st.estado))
@@ -338,12 +339,14 @@ function detail(view, id) {
   const docs = store.all('documentos').filter((d) => d.area === 'Locales' || (nm && norm(d.titulo).includes(nm)));
   const notes = Array.isArray(l.notas) ? l.notas : [];
   const lastScore = aud.find((a) => a.puntuacion != null)?.puntuacion;
-  const ultimaVisita = visitas[0]?.fecha || l.ultimaVisita || null;
+  const informes = store.informesDe(id);
+  const uv = store.ultimaVisita(id);
+  const ultimaVisita = uv?.fecha || null;
   const isNotion = l.source?.system === 'notion';
   const nowIso = new Date().toISOString();
   const citas = store.all('eventos').filter((e) => e.localId === id && !e.hidden && !e.cancelado && (e.fin || e.inicio) >= nowIso).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio))).slice(0, 5);
   const pending = isNotion ? pendingFor(l) : null;
-  const tabs = [['resumen', 'Resumen'], ['visitas', `Visitas · ${visitas.length}`], ['incidencias', `Incidencias · ${inc.length}`], ['auditorias', `Auditorías · ${aud.length}`], ['acciones', `Acciones · ${tareas.length}`], ['documentos', 'Documentos']];
+  const tabs = [['resumen', 'Resumen'], ['visitas', `Visitas · ${visitas.length + informes.length}`], ['incidencias', `Incidencias · ${inc.length}`], ['auditorias', `Auditorías · ${aud.length}`], ['acciones', `Acciones · ${tareas.length}`], ['documentos', 'Documentos']];
   const li = (href, ic, color, title, sub, right = '') => `<div class="li" data-href="${href}"><span class="li-icon ${color}">${icon(ic, 'sm')}</span><div class="li-main"><div class="li-title">${title}</div><div class="li-sub">${sub}</div></div>${right}</div>`;
   const prop = (label, value, cls = '') => (value ? `<dt>${label}</dt><dd class="${cls}">${value}</dd>` : '');
   const panes = {
@@ -352,10 +355,11 @@ function detail(view, id) {
         <div class="grid g2 keep2">
           <a class="card kpi click" data-sa-kpi href="#/sysaid" style="color:inherit;text-decoration:none"><div class="k-label">Incidencias abiertas</div><div class="k-value" data-v>${inc.filter((i) => !['Resuelta', 'Cerrada'].includes(i.estado)).length}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando SysAid…' : 'En la app'}</div></a>
           <a class="card kpi click" data-if-kpi href="#/iflares" style="color:inherit;text-decoration:none"><div class="k-label">Última auditoría</div><div class="k-value score ${scoreCls(lastScore)}" data-v>${lastScore ?? '—'}</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando iFlares…' : 'En la app'}</div></a>
-          <div class="card kpi"><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div></div>
+          <div class="card kpi ${uv?.tipo === 'informe' ? 'click' : ''}" ${uv?.tipo === 'informe' ? `data-informe="${esc(uv.ref)}" role="button" tabindex="0"` : ''}><div class="k-label">Última visita</div><div class="k-value" style="font-size:20px">${ultimaVisita ? relDay(ultimaVisita) : '—'}</div><div class="k-foot">${uv ? `${fmtDate(ultimaVisita)} · ${{ informe: 'Informe de visita', visita: 'Visita registrada', notion: 'Notion' }[uv.tipo]}` : 'Sin visitas registradas'}</div></div>
           <a class="card kpi click" data-gr-kpi href="#/gastroranking" style="color:inherit;text-decoration:none"><div class="k-label">Reputación online</div><div class="k-value" data-v>—</div><div class="k-foot" data-f>${backendConfigured() ? 'Cargando…' : 'Gastroranking'}</div></a>
         </div>
         <div class="card"><div class="card-h"><h3>${isNotion ? 'Notas generales' : 'Información relevante'}</h3>${isNotion ? '<span class="xs subtle">Notion</span>' : ''}</div><div class="card-b"><p style="white-space:pre-wrap">${esc(l.notasGenerales || l.info || 'Sin información.')}</p></div></div>
+        ${informeCard(id)}
         ${fichaCard(store.fichaDe(id))}
         <div class="card"><div class="card-h"><h3>Contactos</h3><button class="btn sm" data-add-contact>${icon('plus', 'sm')}Añadir</button></div><div class="list">
           ${contactosDe(id).map((c) => contactRow(c, { showLocal: false })).join('') || `<p class="small subtle" style="padding:0 16px 14px">Sin teléfonos para este local. <a href="#/contactos">Ver todos los contactos</a></p>`}
@@ -391,7 +395,7 @@ function detail(view, id) {
       </dl>
       <div class="btn-row" style="margin-top:16px"><a class="btn primary sm" href="#/visitas/nueva/${l.id}">${icon('pin', 'sm')}Nueva visita</a><a class="btn sm" href="#/incidencias/nueva/${l.id}">${icon('alert', 'sm')}Incidencia</a><a class="btn sm" href="#/auditorias/nueva/${l.id}">${icon('audit', 'sm')}Auditoría</a>${iflaresButton(l, 'operativa')}${iflaresButton(l, 'formativa')}${gastrorankingButton(l)}${sysaidButton()}${isNotion ? `<button class="btn sm" data-propose>${icon('upload', 'sm')}Proponer cambio</button>` : ''}</div></div>
     </div>`,
-    visitas: `<div class="card"><div class="list">${visitas.map((v) => li(`#/visitas/${v.id}`, 'pin', 'green', `${esc(v.motivo)} ${demoBadge(v)}`, `${fmtDateFull(v.fecha)} · ${esc(v.responsable)}`, badge(v.resultado))).join('') || empty('Sin visitas registradas', 'pin')}</div></div>`,
+    visitas: `${informes.length ? `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>Informes de visita</h3><button class="btn sm" data-informe-add>${icon('plus', 'sm')}Añadir</button></div><div class="list">${informes.map((x) => informeRow(x)).join('')}</div></div>` : ''}<div class="card"><div class="list">${visitas.map((v) => li(`#/visitas/${v.id}`, 'pin', 'green', `${esc(v.motivo)} ${demoBadge(v)}`, `${fmtDateFull(v.fecha)} · ${esc(v.responsable)}`, badge(v.resultado))).join('') || empty('Sin visitas registradas', 'pin')}</div></div>`,
     incidencias: `<div class="card"><div class="list">${inc.map((i) => li(`#/incidencias/${i.id}`, 'alert', 'red', `<span class="mono">${esc(i.id)}</span> ${esc(i.titulo)} ${demoBadge(i)}`, `${esc(i.categoria)} · ${fmtDate(i.fecha)}`, badge(i.estado))).join('') || empty('Sin incidencias', 'alert')}</div></div>`,
     auditorias: `<div class="card"><div class="list">${aud.map((a) => li(`#/auditorias/${a.id}`, 'audit', 'purple', `${esc((a.categorias || []).join(', '))} ${demoBadge(a)}`, `${fmtDateFull(a.fecha)} · ${esc(a.auditor)}`, a.puntuacion != null ? `<span class="score ${scoreCls(a.puntuacion)}">${a.puntuacion}</span>` : badge(a.estado))).join('') || empty('Sin auditorías', 'audit')}</div></div>`,
     acciones: `<div class="card"><div class="list">${tareas.map((t) => li(`#/tareas/${t.id}`, 'checksq', 'teal', `${esc(t.titulo)} ${demoBadge(t)}`, `${esc(t.responsable)} · ${relDay(t.limite)}`, isOverdue(t.limite, false) ? badge('Vencida', 'red') : badge(t.prioridad))).join('') || empty('Sin acciones pendientes', 'checksq')}</div></div>`,
@@ -415,6 +419,7 @@ function detail(view, id) {
     on(view, 'click', '[data-add-contact]', () => contactForm({ localId: view._lid }, () => detail(view, view._lid)));
     on(view, 'click', '[data-edit-contact]', (e, el) => { if (e.target.closest('[data-stop]')) return; const c = store.find('contactos', el.dataset.editContact); if (c) contactForm(c, () => detail(view, view._lid)); }); }
   view._lid = id;
+  bindInformes(view, () => view._lid, () => detail(view, view._lid));
   fillLocalCard(view.querySelector('[data-gr-card]'), l, view.querySelector('[data-gr-kpi]'));
   fillLocalTickets(view.querySelector('[data-sa-list]'), l, view.querySelector('[data-sa-kpi]'));
   fillLocalPacs(view.querySelector('[data-if-list]'), l, view.querySelector('[data-if-kpi]'));
