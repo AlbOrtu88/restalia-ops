@@ -37,9 +37,11 @@ function cookiesFrom(r) {
   return list.map((c) => String(c).split(';')[0].trim()).filter((c) => /^[^=\s]+=/.test(c));
 }
 
+// SysAid pasa usuario y contraseña por URLDecoder antes de comprobarlos: un «%» o un «+» en la contraseña rompe el login
+// (500 «URLDecoder: Illegal hex characters», visto el 1-dic-2026). Por eso se envían codificados como en una URL.
 async function login(env, username, password) {
   const r = await fetchRetry(`${base(env)}/api/v1/login`, {
-    method: 'POST', redirect: 'manual', headers: { ...UA, ...PORTAL(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: username, password }),
+    method: 'POST', redirect: 'manual', headers: { ...UA, ...PORTAL(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: encodeURIComponent(username), password: encodeURIComponent(password) }),
   }, new Budget(3), { tries: 2 });
   const cookies = cookiesFrom(r);
   if (r.status === 401 || r.status === 403 || (r.status >= 400 && r.status < 500)) return { error: 'login', detail: await resumen(r) };
