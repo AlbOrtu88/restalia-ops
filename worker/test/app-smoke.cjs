@@ -96,6 +96,15 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     const ifTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/PAC abiertos\s*1/.test(ifTxt) && /100M LOCAL FICTICIO \(AVILA\)/.test(ifTxt) && /16\/66 tareas/.test(ifTxt) && !/OTRO ASESOR/.test(ifTxt), `${name}: iFlares conectado muestra los PAC abiertos de la cartera`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-iflares.png`, fullPage: true });
+    await page.goto(`${B}/#/inicio`); await page.waitForTimeout(900);
+    const accTxt = await page.locator('[data-if-acc]').innerText().catch(() => ''), vencTxt = await page.locator('[data-if-venc]').innerText().catch(() => '');
+    ok(/Acciones pendientes\s*1\s*PAC sin cerrar/.test(accTxt) && /Tareas vencidas\s*1\s*PAC cerrados sin completar/.test(vencTxt) && (await page.getAttribute('[data-if-venc]', 'data-href')) === '#/iflares/incompletos', `${name}: Inicio cuenta los PAC sin cerrar y los cerrados sin completar`);
+    await page.click('[data-if-venc]'); await page.waitForTimeout(900);
+    const incTxt = await page.locator('[data-sec="incompletos"]').innerText().catch(() => '');
+    ok(/TGB LOCAL FICTICIO/.test(incTxt) && /0\/40 tareas/.test(incTxt), `${name}: «Tareas vencidas» lleva a los PAC cerrados sin completar`);
+    await page.goto(`${B}/#/auditorias`); await page.waitForTimeout(900);
+    ok(/Auditorías en iFlares/.test(await page.locator('[data-if-aud]').innerText().catch(() => '')), `${name}: la página Auditorías muestra las auditorías de iFlares`);
+    await page.goto(`${B}/#/iflares`); await page.waitForTimeout(900);
     await page.click('[data-if-pac]'); await page.waitForTimeout(800);
     const pacTxt = await page.locator('.sheet').innerText().catch(() => '');
     ok(/53%/.test(pacTxt) && /SUELO FICTICIO SIN MANCHAS/.test(pacTxt) && /Pendiente de limpieza FICTICIA/.test(pacTxt) && /Polvo FICTICIO/.test(pacTxt), `${name}: al tocar un PAC se ve dentro de la app con la nota, los puntos, las tareas y los comentarios`);

@@ -3,6 +3,7 @@ import { icon, badge, demoBadge, empty, pageHead, seg, bindSeg, field, readForm,
 import { esc, fmtDateFull, fmtDate, relDay, isoLocal, addDays, toDate } from '../core/utils.js';
 import { putMedia, hydrateMedia } from '../core/media.js';
 import { bars } from '../core/charts.js';
+import { fillAuditorias } from './iflares.js';
 
 const st = { tab: 'historico' };
 const ANS = [['ok', 'Cumple', 'green'], ['ko', 'No cumple', 'red'], ['na', 'N/A', '']];
@@ -123,6 +124,9 @@ export default {
     const paint = () => { view.querySelector('#a-body').innerHTML = st.tab === 'plantillas' ? templates() : historico(); };
     view.innerHTML = `${pageHead('Auditorías', 'Checklists por categoría, puntuación automática, evidencias y plan correctivo.', `${seg('atab', [{ value: 'historico', label: 'Histórico' }, { value: 'plantillas', label: 'Plantillas' }], st.tab)}<button class="btn primary" data-new>${icon('plus', 'sm')}Nueva auditoría</button>`)}<div id="a-body"></div>`;
     paint();
+    // Las auditorías reales están en iFlares: tarjeta arriba con la última de cada local.
+    const ifc = document.createElement('div'); ifc.className = 'card'; ifc.dataset.ifAud = ''; ifc.style.margin = '14px 0';
+    view.querySelector('#a-body').before(ifc); fillAuditorias(ifc);
     bindSeg(view, 'atab', (v) => { st.tab = v; view.querySelectorAll('[data-seg="atab"] button').forEach((b) => b.classList.toggle('on', b.dataset.val === v)); paint(); });
     on(view, 'click', '[data-new]', () => startForm());
     on(view, 'change', '[data-tpl]', (e, t) => { store.update('plantillas', t.dataset.tpl, { items: t.value.split('\n').map((s) => s.trim()).filter(Boolean) }); toast('Plantilla guardada'); });
