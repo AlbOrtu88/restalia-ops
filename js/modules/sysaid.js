@@ -1,5 +1,6 @@
 // SysAid: tus tickets abiertos del Call Center (quejas e incidencias de tus locales), en SOLO LECTURA.
 // Conectas una vez con tu usuario de SysAid. La app no responde ni cambia tickets: cada uno se abre en SysAid.
+// Los tickets abiertos se copian a Notion «Incidencias» (backend, cada 15 min) hasta que se cierran.
 import { esc, fmtDate } from '../core/utils.js';
 import { icon, pageHead, empty, confirmSheet, toast, on, field } from '../core/ui.js';
 import * as store from '../core/store.js';
@@ -62,6 +63,7 @@ async function render(view) {
       <div class="card card-b"><div class="row wrap" style="gap:8px;justify-content:space-between"><span class="xs subtle">Conectado como ${esc(st.user || '—')}${st.since ? ` desde el ${fmtDate(st.since)}` : ''}${st.reconnect ? ' · reconexión automática' : ''}</span>
         <span class="row" style="gap:8px"><button class="btn sm" data-refresh>${icon('refresh', 'sm')}Actualizar</button><button class="btn sm" data-disc>${icon('x', 'sm')}Desconectar</button></span></div></div>`;
     body.querySelector('[data-refresh]').addEventListener('click', () => { clearCache(); render(view); });
+    notionCard(body);
     body.querySelector('[data-disc]').addEventListener('click', async () => {
       if (!(await confirmSheet({ title: 'Desconectar SysAid', text: 'El backend borra la sesión y, si la guardaste, la contraseña. Podrás volver a conectar cuando quieras.', confirm: 'Desconectar', danger: true }))) return;
       try { await request('/sysaid/disconnect', { method: 'POST', body: {}, system: 'SysAid' }); clearCache(); saStatus(true); render(view); } catch (err) { toast(err.message, 'alert'); }
@@ -70,6 +72,30 @@ async function render(view) {
     if (e.code === 'sysaid-auth') { saStatus(true); render(view); return; }
     body.innerHTML = `<div class="notice">${icon('alert')}<div>${esc(e.message)}</div></div>`;
   }
+}
+
+/** Copia en Notion «Incidencias»: el backend guarda cada ticket abierto (cada 15 min) y lo marca cerrado al cerrarse en SysAid. */
+async function notionCard(body) {
+  let n;
+  try { n = await request('/sysaid/notion', { system: 'SysAid' }); } catch { return; }
+  if (!n?.activo) return;
+  const box = document.createElement('div');
+  box.className = 'card card-b';
+  const pinta = (x) => {
+    box.innerHTML = `<div class="row wrap" style="gap:8px;justify-content:space-between"><span class="small">${icon('check', 'sm')} <b>${x.enNotion}</b> ${x.enNotion === 1 ? 'ticket guardado' : 'tickets guardados'} en Notion · Incidencias${x.at ? ` <span class="xs subtle">· ${fmtDate(x.at)}</span>` : ''}</span>
+      <button class="btn sm" data-sa-notion>${icon('refresh', 'sm')}Guardar ahora</button></div>
+      <p class="xs subtle" style="margin:6px 0 0">Se guardan solos cada 15 minutos y se marcan cerrados cuando los cierras en SysAid.</p>`;
+    box.querySelector('[data-sa-notion]').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        const r = await request('/sysaid/notion', { method: 'POST', body: {}, system: 'SysAid', timeout: 60000 });
+        toast(`Notion: ${r.creadas || 0} nuevas, ${r.cerradas || 0} cerradas${r.pendientes ? `, ${r.pendientes} pendientes` : ''}`);
+        pinta(await request('/sysaid/notion', { system: 'SysAid' }));
+      } catch (err) { toast(err.message, 'alert'); pinta(x); }
+    });
+  };
+  pinta(n);
+  body.append(box);
 }
 
 /**

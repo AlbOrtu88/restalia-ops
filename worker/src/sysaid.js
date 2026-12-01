@@ -5,8 +5,8 @@
 // · Alberto conecta desde la app con su usuario de SysAid: el backend hace POST /api/v1/login y guarda cifrada en D1
 //   la cookie de sesión (vault «sysaid»). Solo si él marca «reconectar sola», guarda también la contraseña cifrada
 //   para volver a entrar cuando SysAid caduque la sesión. Nada de eso llega al navegador.
-// · Solo se leen la lista y los contadores de SUS tickets abiertos, con parámetros fijos. Sin descripciones (llevan
-//   texto de clientes) y sin escrituras: responder («Agregar nota») se hace en SysAid.
+// · Solo se leen la lista, los contadores y la ficha de SUS tickets abiertos, con parámetros fijos. Nunca se escribe en
+//   SysAid: responder («Agregar nota») se hace allí. La copia en Notion está en sysaid-notion.js.
 import { json, HttpError, now, vaultGet, vaultSet, vaultDel, audit, fetchRetry, Budget } from './util.js';
 
 const WEB_DEFAULT = 'https://gruporestalia.sysaidit.com';
@@ -105,11 +105,16 @@ export function plano(sr) {
   };
 }
 
+/** Tickets abiertos de Alberto en campos planos (lo usan la app y la copia en Notion). */
+export async function ticketsAbiertos(env, budget = new Budget(6)) {
+  const list = await sget(env, 'sr', ACTIVE, budget);
+  return (Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : []).map(plano).filter((t) => t.id);
+}
+
 /** GET /api/sysaid/tickets → { items: [...], counts: { closed, supervised, actions } } (tickets abiertos de Alberto). */
 export async function tickets(env) {
   const budget = new Budget(12);
-  const list = await sget(env, 'sr', ACTIVE, budget);
-  const items = (Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : []).map(plano).filter((t) => t.id);
+  const items = await ticketsAbiertos(env, budget);
   const counts = {};
   await Promise.all(Object.entries(COUNTS).map(async ([k, [path, params]]) => {
     try { const d = await sget(env, path, params, budget); const n = Number(typeof d === 'object' && d ? d.count ?? d.total : d); counts[k] = Number.isFinite(n) ? n : null; }
@@ -118,21 +123,24 @@ export async function tickets(env) {
   return json({ items, counts, at: now() }, 200, { 'Cache-Control': 'private, max-age=120' });
 }
 
-/** Campos de la ficha de un ticket (los mismos que muestra el portal). Se leen al abrirlo y no se guardan. */
+/** Campos de la ficha de un ticket (los mismos que muestra el portal). */
 const DETALLE = 'id,sr_type,title,description,status,priority,urgency,problem_type,problem_sub_type,third_level_category,responsibility,notes,solution,insert_time,update_time';
+export const saTicketUrl = (env, id) => `${base(env)}/servicePortal/SRview/${encodeURIComponent(id)}`;
 
-/** GET /api/sysaid/ticket?id=119766 → descripción, categoría y notas de UN ticket (en vivo, sin caché ni copia en D1). */
-export async function ticket(env, url) {
-  const id = String(url.searchParams.get('id') || '');
-  if (!/^\d{1,10}$/.test(id)) throw new HttpError(400, 'Número de ticket no válido');
-  const d = await sget(env, `sr/${id}`, { originalNotesOrder: 'true', convertActivitiesToText: '1', fields: DETALLE }, new Budget(4));
+/** Descripción, categoría y notas de UN ticket. */
+export async function detalle(env, id, budget = new Budget(4)) {
+  if (!/^\d{1,10}$/.test(String(id))) throw new HttpError(400, 'Número de ticket no válido');
+  const d = await sget(env, `sr/${id}`, { originalNotesOrder: 'true', convertActivitiesToText: '1', fields: DETALLE }, budget);
   const info = Object.fromEntries((Array.isArray(d?.info) ? d.info : []).map((f) => [f.key, f]));
   const cap = (k) => String(info[k]?.valueCaption ?? (typeof info[k]?.value === 'string' ? info[k].value : '') ?? '').trim();
   const notas = (Array.isArray(info.notes?.value) ? info.notes.value : []).map((n) => String(typeof n === 'string' ? n : n?.text ?? '').trim()).filter(Boolean);
   const categoria = [cap('problem_type'), cap('problem_sub_type'), cap('third_level_category')].filter(Boolean).join(' > ');
-  const base = plano(d);
-  return json({ ...base, id: String(d?.id ?? id), descripcion: cap('description'), categoria, asignado: cap('responsibility'), solucion: cap('solution'), notas },
-    200, { 'Cache-Control': 'no-store' });
+  return { ...plano(d), id: String(d?.id ?? id), descripcion: cap('description'), categoria, asignado: cap('responsibility'), solucion: cap('solution'), notas };
+}
+
+/** GET /api/sysaid/ticket?id=119766 → ficha de un ticket, en vivo y sin caché. */
+export async function ticket(env, url) {
+  return json(await detalle(env, String(url.searchParams.get('id') || '')), 200, { 'Cache-Control': 'no-store' });
 }
 
 export async function disconnect(env, session) {

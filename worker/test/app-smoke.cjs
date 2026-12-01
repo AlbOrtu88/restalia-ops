@@ -68,6 +68,7 @@ const ok = (cond, msg) => { console.log(`${cond ? '✓' : '✗'} ${msg}`); if (!
     }
     const saTxt = await page.locator('#view').innerText().catch(() => '');
     ok(/Tickets abiertos/.test(saTxt) && /Local Prueba 1/.test(saTxt) && /Otros tickets/.test(saTxt) && /#900001/.test(saTxt), `${name}: SysAid conectado agrupa los tickets por local (también con otra marca delante)`);
+    ok(await page.waitForSelector('[data-sa-notion]', { timeout: 5000 }).then(() => true, () => false), `${name}: SysAid muestra la copia en Notion`);
     if (OUT) await page.screenshot({ path: `${OUT}/${name}-sysaid.png` });
     await page.goto(`${B}/#/inicio`); await page.waitForTimeout(900);
     const pillTxt = await page.locator('[data-sa-pill]').innerText().catch(() => '');

@@ -35,6 +35,7 @@ const incidencias = [page('dddddddd-0000-0000-0000-000000000001', { 'Incidencia'
   'Fecha objetivo': { type: 'date', date: { start: iso(5).slice(0, 10) } }, 'Causa raíz': { type: 'rich_text', rich_text: rt('Junta gastada') }, 'Siguiente paso': { type: 'rich_text', rich_text: rt('Llamar al técnico') }, 'Descripción': { type: 'rich_text', rich_text: [] }, 'Acción correctiva': { type: 'rich_text', rich_text: [] } })];
 const pagesOf = { 'ds-locales': () => locales, 'ds-tareas': () => tareas, 'ds-historial': () => [], 'ds-visitas': () => [], 'ds-incidencias': () => incidencias };
 export const lastCreated = [];
+const creadas = [];
 
 function jwt(payload) { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return `${b({ alg: 'none' })}.${b(payload)}.x`; }
 
@@ -62,6 +63,7 @@ function gastro(req, res, body, sub) {
 // SysAid simulado (API REST clásica con cookie de sesión; datos ficticios).
 const sysaidCalls = [];
 let sysaidSes = 1;
+const sysaidCerrados = new Set();
 const SYSAID_PASS = 'Cl@ve%25 fic+ticia%';
 const SR = (id, title, prio = 'Alta') => ({ id: String(id), canUpdate: true, info: [
   { key: 'title', value: title, valueCaption: title }, { key: 'status', value: 2, valueCaption: 'Abierto' }, { key: 'priority', value: 3, valueCaption: prio },
@@ -81,12 +83,13 @@ function sysaid(req, res, body, sub) {
   }
   if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN SYSAID DETECTADA' });
   if (!(req.headers.cookie || '').includes(`JSESSIONID=SES-${sysaidSes}`)) return send(401, { status: '401', message: 'Session expired' });
-  if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'TCO LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')]);
+  if (sub === 'sr') return send(200, [SR(900001, 'TGB CC PRUEBA FICTICIA (MADRID)'), SR(900002, 'TCO LOCAL PRUEBA 1'), SR(900003, '100M OTRO LOCAL FICTICIO (AVILA)', 'Media')].filter((x) => !sysaidCerrados.has(x.id)));
   if (sub === 'sr/900002') return send(200, { id: '900002', info: [
     { key: 'title', value: 'TCO LOCAL PRUEBA 1', valueCaption: 'TCO LOCAL PRUEBA 1' }, { key: 'description', value: 'Queja FICTICIA de un cliente', valueCaption: 'Queja FICTICIA de un cliente' },
     { key: 'problem_type', value: 'UDO', valueCaption: 'UDO' }, { key: 'problem_sub_type', value: 'RRSS', valueCaption: 'RRSS' }, { key: 'third_level_category', value: 'OPERATIVA', valueCaption: 'OPERATIVA' },
     { key: 'status', value: 2, valueCaption: 'Abierto' }, { key: 'priority', value: 3, valueCaption: 'Alta' }, { key: 'responsibility', value: 1, valueCaption: 'Persona FICTICIA' },
     { key: 'notes', value: ['Alberto (30-11-2026 13:56:55):\r\n\tRespuesta FICTICIA'], valueCaption: null }] });
+  if (/^sr\/9000\d\d$/.test(sub)) { const id = sub.slice(3); return send(200, { id, info: [{ key: 'title', value: `TICKET ${id}`, valueCaption: `TICKET ${id}` }, { key: 'description', value: `Queja FICTICIA ${id}`, valueCaption: `Queja FICTICIA ${id}` }, { key: 'priority', value: 3, valueCaption: 'Alta' }, { key: 'notes', value: [] }] }); }
   if (sub === 'sr/count') return send(200, { count: 0 });
   if (sub === 'action_item/count') return send(200, { count: 2 });
   return send(404, { message: 'Not found' });
@@ -146,9 +149,9 @@ const routes = [
   }],
   // Nominatim simulado: encuentra direcciones de Majadahonda; el resto, sin resultado.
   ['GET', /^\/geo\/search$/, (m, b, url) => { const q = new URL(url, B).searchParams.get('q') || ''; return [200, /majadahonda/i.test(q) && !/local/i.test(q) ? [{ lat: '40.4728', lon: '-3.8722', display_name: 'Majadahonda (ficticio)' }] : []]; }],
-  ['GET', /^\/notion\/pages\/([^/]+)$/, (m) => { const pg = [...tareas, ...locales, ...incidencias].find((t) => t.id === m[1]); return pg ? [200, pg] : [404, { code: 'object_not_found' }]; }],
-  ['PATCH', /^\/notion\/pages\/([^/]+)$/, (m, body) => { const pg = [...tareas, ...locales, ...incidencias].find((t) => t.id === m[1]); if (!pg) return [404, {}]; const pr = JSON.parse(body).properties; Object.assign(pg.properties, Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, { type: Object.keys(v)[0], ...v }]))); pg.last_edited_time = new Date().toISOString(); return [200, pg]; }],
-  ['POST', /^\/notion\/pages$/, (m, body) => { lastCreated.push(JSON.parse(body)); return [200, { object: 'page', id: 'cccccccc-0000-0000-0000-00000000000' + log.length % 10, url: 'https://www.notion.so/nueva', body: JSON.parse(body) }]; }],
+  ['GET', /^\/notion\/pages\/([^/]+)$/, (m) => { const pg = [...tareas, ...locales, ...incidencias, ...creadas].find((t) => t.id === m[1]); return pg ? [200, pg] : [404, { code: 'object_not_found' }]; }],
+  ['PATCH', /^\/notion\/pages\/([^/]+)$/, (m, body) => { const pg = [...tareas, ...locales, ...incidencias, ...creadas].find((t) => t.id === m[1]); if (!pg) return [404, {}]; const pr = JSON.parse(body).properties; Object.assign(pg.properties, Object.fromEntries(Object.entries(pr).map(([k, v]) => [k, { type: Object.keys(v)[0], ...v }]))); pg.last_edited_time = new Date().toISOString(); return [200, pg]; }],
+  ['POST', /^\/notion\/pages$/, (m, body) => { lastCreated.push(JSON.parse(body)); const pg = { object: 'page', id: 'cccccccc-0000-0000-0000-' + String(100000000000 + lastCreated.length), url: 'https://www.notion.so/nueva', properties: JSON.parse(body).properties }; creadas.push(pg); return [200, pg]; }],
   ['GET', /^\/graph\/me\/calendarView\/delta/, (m, b, url) => url.includes('page=2')
     ? [200, { value: [{ id: 'ev2', '@removed': { reason: 'deleted' } }], '@odata.deltaLink': `${B}/graph/me/calendarView/delta?token=d1` }]
     : [200, { value: [{ id: 'ev1', subject: 'Reunión FICTICIA', start: { dateTime: iso(1).slice(0, 19) }, end: { dateTime: iso(1.05).slice(0, 19) }, attendees: [{}], isOnlineMeeting: true, webLink: 'https://outlook/ev1', showAs: 'busy' }], '@odata.nextLink': `${B}/graph/me/calendarView/delta?page=2` }]],
@@ -181,6 +184,7 @@ http.createServer((req, res) => {
     if (req.url === '/__ics-cancel') { icsCancel = true; res.end('ok'); return; }
     const path = req.url.split('?')[0];
     if (req.url === '/__sysaid') { res.end(JSON.stringify(sysaidCalls)); return; }
+    if (req.url.startsWith('/__sysaid-close/')) { sysaidCerrados.add(req.url.split('/').pop()); res.end('ok'); return; }
     if (req.url === '/__sysaid-expire') { sysaidSes++; res.end('ok'); return; }
     if (path.startsWith('/sysaid/api/v1/')) { sysaid(req, res, body, path.slice('/sysaid/api/v1/'.length)); return; }
     if (req.url === '/__gastro') { res.end(JSON.stringify(gastroCalls)); return; }

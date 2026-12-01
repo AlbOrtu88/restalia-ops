@@ -8,6 +8,7 @@ import { gfetch, mailToRecord, eventToRecord, driveItemToRecord, teamsMessageToR
 import { vaultGet } from './util.js';
 import { cachedCoords, geocodeLocales } from './geo.js';
 import { icsToRecords } from './ics.js';
+import { sincronizar as sysaidANotion, activo as sysaidNotionActivo } from './sysaid-notion.js';
 import { fetchRetry } from './util.js';
 
 const DAY = 864e5;
@@ -242,6 +243,13 @@ export async function changes(env, since) {
 export async function cron(env, event) {
   const daily = event.cron === '30 2 * * *';
   const res = await runSync(env, { full: daily, trigger: daily ? 'cron-diario' : 'cron' });
+  // SysAid → Notion · Incidencias, con el presupuesto que quede (antes que el mapa: son tareas que hay que cerrar).
+  if (sysaidNotionActivo(env) && res.budgetLeft > 8) {
+    const b = new Budget(Math.min(20, res.budgetLeft - 2));
+    try { res.results['sysaid:notion'] = await sysaidANotion(env, { budget: b, maxNuevos: 3 }); }
+    catch (e) { console.error('sysaid→notion', e); res.results['sysaid:notion'] = { error: e.message }; }
+    res.budgetLeft -= Math.min(20, res.budgetLeft - 2) - b.left;
+  }
   // Con el presupuesto que sobra, se ubican en el mapa unos pocos locales más (Nominatim, gratis, 1 consulta/s).
   if (res.budgetLeft > 6) {
     try { res.results['geo:locales'] = { items: (await geocodeLocales(env, new Budget(Math.min(14, res.budgetLeft - 2)))).done }; }

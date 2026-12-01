@@ -168,7 +168,8 @@ Con un ordenador con `wrangler` también vale: `cd worker && npx wrangler deploy
 - `GET /api/sysaid/tickets` devuelve tus tickets abiertos (vista «Service Catalog Active Requests», la de «My Activities») con campos fijos: número, título (= local), tipo, estado, prioridad, urgencia y fechas. **Sin descripciones ni notas** (llevan texto de clientes) y sin escrituras: responder («Agregar nota») se hace en SysAid desde el enlace de cada ticket (`/servicePortal/SRview/<id>`).
 - La app empareja cada ticket con su local porque el título es el nombre del local en iFlares (`js/core/iflares.js`). El cuadro «Incidencias abiertas» de la ficha del local muestra esos tickets.
 - Variable opcional `SYSAID_BASE` para apuntar a otra dirección (las pruebas usan un simulador).
-- Las reseñas pueden llevar nombres de clientes: no se copian a D1, a Notion ni al repositorio.
+- **Copia en Notion «Incidencias»** (aprobada por Alberto el 1-dic-2026): con SysAid conectado, la base Incidencias configurada y `NOTION_WRITES_ENABLED="true"`, el cron (cada 15 min, hasta 3 nuevas por pasada) crea una incidencia por ticket abierto: título `SysAid #id · local`, local enlazado (por nombre o, sin la marca, si solo encaja uno), categoría, la queja y el enlace al ticket en la descripción, y las notas en «Acción correctiva». Si el ticket cambia, actualiza las notas; cuando desaparece de los abiertos, pone el estado cerrado. A SysAid solo se le hacen lecturas. `GET /api/sysaid/notion` da el resumen (sin datos de clientes) y `POST /api/sysaid/notion` fuerza una pasada (botón «Guardar ahora» en Más → SysAid). Qué ticket va con qué página se guarda cifrado en el vault (`sysaid_notion`).
+- Las quejas de clientes nunca se copian al repositorio ni a D1 en claro; solo a la base Incidencias de Notion de Alberto.
 
 ### Contactos privados (teléfonos de franquiciados)
 - Pantalla **Más → Contactos** y tarjeta «Contactos» en la ficha de cada local, con botones **Llamar** y **WhatsApp**.
