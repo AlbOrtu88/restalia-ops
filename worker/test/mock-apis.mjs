@@ -62,6 +62,7 @@ function gastro(req, res, body, sub) {
 // SysAid simulado (API REST clásica con cookie de sesión; datos ficticios).
 const sysaidCalls = [];
 let sysaidSes = 1;
+const SYSAID_PASS = 'Cl@ve%25 fic+ticia%';
 const SR = (id, title, prio = 'Alta') => ({ id: String(id), canUpdate: true, info: [
   { key: 'title', value: title, valueCaption: title }, { key: 'status', value: 2, valueCaption: 'Abierto' }, { key: 'priority', value: 3, valueCaption: prio },
   { key: 'urgency', value: null, valueCaption: '' }, { key: 'sr_type', value: 1, valueCaption: 'Incidente' },
@@ -71,7 +72,11 @@ function sysaid(req, res, body, sub) {
   sysaidCalls.push(`${req.method} ${sub}`);
   if (sub === 'login' && req.method === 'POST') {
     const b = JSON.parse(body || '{}');
-    if (b.user_name !== 'alberto' || b.password !== 'clave-ficticia') return send(401, { status: '401', message: 'Invalid user name or password' });
+    // Como el SysAid real: decodifica usuario y contraseña con URLDecoder (un «%» suelto da 500).
+    let u, pw;
+    try { u = decodeURIComponent(String(b.user_name).replace(/\+/g, ' ')); pw = decodeURIComponent(String(b.password).replace(/\+/g, ' ')); }
+    catch { return send(500, { status: 500, message: 'Enduser login failed. java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern' }); }
+    if (u !== 'alberto' || ![SYSAID_PASS, 'clave-ficticia'].includes(pw)) return send(401, { status: '401', message: 'Invalid user name or password' });
     return send(200, { user: { name: 'alberto' } }, { 'Set-Cookie': [`JSESSIONID=SES-${sysaidSes}; Path=/; Secure; HttpOnly`, 'SERVERID=srv1; Path=/'] });
   }
   if (req.method !== 'GET') return send(500, { error: 'ESCRITURA EN SYSAID DETECTADA' });

@@ -172,12 +172,12 @@ r = await req('/api/factorial/disconnect', { method: 'POST', cookie, body: {} })
   await fetch(M + '/__sysaid-expire');
   r2 = await req('/api/sysaid/tickets', { cookie }); ok(r2.status === 409, 'SysAid: sesión caducada sin contraseña guardada → 409 y desconecta');
   j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: la sesión caducada se borra');
-  r2 = await req('/api/sysaid/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'clave-ficticia', remember: true } }); ok(r2.status === 200, 'SysAid: conectar con reconexión automática');
+  r2 = await req('/api/sysaid/connect', { method: 'POST', cookie, body: { username: 'alberto', password: 'Cl@ve%25 fic+ticia%', remember: true } }); ok(r2.status === 200, 'SysAid: conectar con reconexión automática y contraseña con «%», «+» y espacios');
   await fetch(M + '/__sysaid-expire');
   j2 = await (await req('/api/sysaid/tickets', { cookie })).json(); ok(j2.items?.length === 3, 'SysAid: sesión caducada → vuelve a entrar sola');
-  j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected && j2.reconnect === true && !JSON.stringify(j2).includes('clave-ficticia'), 'SysAid: estado sin la contraseña');
+  j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected && j2.reconnect === true && !JSON.stringify(j2).includes('Cl@ve'), 'SysAid: estado sin la contraseña');
   const calls = await (await fetch(M + '/__sysaid')).json(); ok(calls.every((c) => c.startsWith('GET ') || c === 'POST login'), 'SysAid: solo GET (y el login) llegan al servidor');
-  const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'sysaid.reconnect') && !JSON.stringify(au).includes('clave-ficticia'), 'SysAid: auditado sin la contraseña');
+  const au = await (await req('/api/audit', { cookie })).json(); ok(au.items.some((a) => a.action === 'sysaid.reconnect') && !JSON.stringify(au).includes('Cl@ve') && !JSON.stringify(au).includes('clave-ficticia'), 'SysAid: auditado sin la contraseña');
   j2 = await (await fetch(B + '/api/health')).json(); ok(j2.sysaid === true, 'health: SysAid conectado');
   await req('/api/sysaid/disconnect', { method: 'POST', cookie, body: {} }); j2 = await (await req('/api/sysaid/status', { cookie })).json(); ok(j2.connected === false, 'SysAid: desconectar borra sesión y contraseña');
 }
